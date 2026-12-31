@@ -7,6 +7,9 @@
   </p>
 
   <p>
+    <a href="https://github.com/phohoccode/IClipVault/releases/latest">
+      <img src="https://img.shields.io/github/v/release/phohoccode/IClipVault?color=007AFF" alt="Phiên bản mới nhất" />
+    </a>
     <a href="https://github.com/phohoccode/IClipVault/actions/workflows/build-ipa.yml">
       <img src="https://github.com/phohoccode/IClipVault/actions/workflows/build-ipa.yml/badge.svg" alt="Build Unsigned IPA" />
     </a>
@@ -20,6 +23,7 @@
   </p>
 
   <p>
+    <a href="https://github.com/phohoccode/IClipVault/releases/latest">Tải file IPA</a> ·
     <a href="#tính-năng-chính">Tính năng</a> ·
     <a href="#cài-đặt">Cài đặt</a> ·
     <a href="#tổng-quan-kiến-trúc">Kiến trúc</a> ·
@@ -38,7 +42,7 @@ Dự án hướng đến người dùng iOS cá nhân (kể cả người dùng 
 
 ## Tính năng chính
 
-Toàn bộ tính năng bên dưới hiện đã có trên nhánh `main` (phiên bản dự án hiện tại `2.1.0`, build `4` trong [`project.yml`](project.yml); chưa phát hành GitHub Release hay Git tag chính thức).
+Toàn bộ tính năng bên dưới đã sẵn sàng trong bản phát hành ổn định mới nhất ([`v2.1.5`](https://github.com/phohoccode/IClipVault/releases/latest), build `9` trong [`project.yml`](project.yml)).
 
 ### Ứng dụng chính (`IClipVault`)
 - **Điều hướng 3 tab chuẩn iOS:** gồm **Kho lưu**, **Danh mục** và **Cài đặt**, hỗ trợ giao diện *Hệ thống / Sáng / Tối*.
@@ -70,19 +74,23 @@ Toàn bộ tính năng bên dưới hiện đã có trên nhánh `main` (phiên 
 | Yêu cầu | Chi tiết |
 |---|---|
 | **Hệ điều hành** | iOS 17.0+ (iPhone & iPad, `TARGETED_DEVICE_FAMILY: "1,2"`) |
-| **Môi trường build** | Xcode 26 (runner GitHub Actions `macos-26`) + [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
+| **Môi trường build** | Xcode 26 (runner GitHub Actions `macos-15` với `Xcode_26*.app`) + [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
 | **Ký & Cài đặt** | Xcode (macOS) hoặc [Sideloadly](https://sideloadly.io/) (Windows/macOS) |
 | **Thư viện bên ngoài** | Không có (chỉ dùng framework hệ thống của Apple) |
 
 ## Cài đặt
 
-### Cách 1: Build file `.ipa` chưa ký bằng GitHub Actions (Không cần Mac)
+### Cách 1: Tải trực tiếp file `.ipa` từ GitHub Releases (Khuyên dùng)
 
-1. Fork/clone repository và chạy workflow **Build Unsigned IPA** tại **Actions → Build Unsigned IPA → Run workflow** (hoặc đẩy lên `main`).
-2. Tải và giải nén artifact `IClipVault-unsigned-ipa` để lấy file `IClipVault-unsigned.ipa`.
-3. Mở **Sideloadly**, kết nối iPhone qua USB, kéo `IClipVault-unsigned.ipa` vào, đăng nhập Apple ID, giữ nguyên tick **Use automatic bundle ID** rồi bấm **Start**.
+1. Mở [**GitHub Releases**](https://github.com/phohoccode/IClipVault/releases/latest) và tải file **`IClipVault-v2.1.5-unsigned.ipa`** (không cần đăng nhập GitHub).
+2. Mở **Sideloadly**, kết nối iPhone qua USB, kéo file `.ipa` vào, đăng nhập Apple ID, giữ nguyên tick **Use automatic bundle ID** rồi bấm **Start**.
 
-### Cách 2: Build từ mã nguồn trên macOS
+### Cách 2: Tự build file `.ipa` mới nhất bằng GitHub Actions (Không cần Mac)
+
+1. Fork/clone repository và chạy **Actions → Build Unsigned IPA → Run workflow** (hoặc đẩy lên `main`).
+2. Tải và giải nén artifact `IClipVault-unsigned-ipa` rồi cài qua **Sideloadly**.
+
+### Cách 3: Build từ mã nguồn trên macOS
 
 ```bash
 brew install xcodegen

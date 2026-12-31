@@ -7,6 +7,9 @@
   </p>
 
   <p>
+    <a href="https://github.com/phohoccode/IClipVault/releases/latest">
+      <img src="https://img.shields.io/github/v/release/phohoccode/IClipVault?color=007AFF" alt="Latest Release" />
+    </a>
     <a href="https://github.com/phohoccode/IClipVault/actions/workflows/build-ipa.yml">
       <img src="https://github.com/phohoccode/IClipVault/actions/workflows/build-ipa.yml/badge.svg" alt="Build Unsigned IPA" />
     </a>
@@ -20,6 +23,7 @@
   </p>
 
   <p>
+    <a href="https://github.com/phohoccode/IClipVault/releases/latest">Download IPA</a> ·
     <a href="#key-features">Features</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#architecture-overview">Architecture</a> ·
@@ -38,7 +42,7 @@ It is designed for personal iOS users and sideloaders—including users on Windo
 
 ## Key Features
 
-All features below are implemented on `main` (current project version `2.1.0`, build `4` in [`project.yml`](project.yml); no tagged GitHub Release has been published yet).
+All features below are available in the latest stable release ([`v2.1.5`](https://github.com/phohoccode/IClipVault/releases/latest), build `9` in [`project.yml`](project.yml)).
 
 ### Main App (`IClipVault`)
 - **Native 3-Tab Layout:** Organized into **Vault**, **Categories**, and **Settings** with Light, Dark, and System appearance support.
@@ -70,19 +74,23 @@ All features below are implemented on `main` (current project version `2.1.0`, b
 | Requirement | Details |
 |---|---|
 | **Supported OS** | iOS 17.0+ (iPhone and iPad, `TARGETED_DEVICE_FAMILY: "1,2"`) |
-| **Build Toolchain** | Xcode 26 (`macos-26` GitHub Actions runner) + [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
+| **Build Toolchain** | Xcode 26 (`macos-15` GitHub Actions runner with `Xcode_26*.app`) + [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
 | **Signing & Sideloading** | Xcode (macOS) or [Sideloadly](https://sideloadly.io/) (Windows/macOS) |
 | **External Dependencies** | None (Apple system frameworks only) |
 
 ## Installation
 
-### Option 1: Build Unsigned `.ipa` via GitHub Actions (No Mac Required)
+### Option 1: Download Pre-built `.ipa` from GitHub Releases (Recommended)
 
-1. Fork or clone this repository and run the **Build Unsigned IPA** workflow under **Actions → Build Unsigned IPA → Run workflow** (or push to `main`).
-2. Download and unzip the `IClipVault-unsigned-ipa` artifact from the completed workflow run to obtain `IClipVault-unsigned.ipa`.
-3. Open **Sideloadly**, connect your iPhone via USB, drag `IClipVault-unsigned.ipa` into Sideloadly, sign in with your Apple ID, keep **Use automatic bundle ID** enabled, and click **Start**.
+1. Go to [**GitHub Releases**](https://github.com/phohoccode/IClipVault/releases/latest) and download **`IClipVault-v2.1.5-unsigned.ipa`** (no GitHub account required).
+2. Open **Sideloadly**, connect your iPhone via USB, drag the `.ipa` into Sideloadly, sign in with your Apple ID, keep **Use automatic bundle ID** enabled, and click **Start**.
 
-### Option 2: Build from Source on macOS
+### Option 2: Build Latest Unsigned `.ipa` via GitHub Actions (No Mac Required)
+
+1. Fork or clone this repository and run **Actions → Build Unsigned IPA → Run workflow** (or push to `main`).
+2. Download and unzip the `IClipVault-unsigned-ipa` artifact and install via **Sideloadly**.
+
+### Option 3: Build from Source on macOS
 
 ```bash
 brew install xcodegen

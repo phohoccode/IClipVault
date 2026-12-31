@@ -1,0 +1,146 @@
+name: Release IPA
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v2.1.5)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${TAG}"
+
+      - name: Select latest Xcode 26 and inspect environment
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "${XCODE_APP}" ]; then
+            echo "ERROR: No Xcode_26*.app found on runner"
+            exit 1
+          fi
+          echo "Selecting ${XCODE_APP}"
+          sudo xcode-select -s "${XCODE_APP}"
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release app
+        run: |
+          xcodebuild \
+            -project IClipVault.xcodeproj \
+            -scheme IClipVault \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package versioned unsigned IPA and SHA-256 checksum
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/IClipVault.app"
+          EXT_PATH="${APP_PATH}/PlugIns/IClipVaultKeyboard.appex"
+          IPA_NAME="IClipVault-${TAG}-unsigned.ipa"
+
+          if [ ! -d "${APP_PATH}" ]; then
+            echo "ERROR: Built app not found at ${APP_PATH}"
+            exit 1
+          fi
+
+          if [ ! -d "${EXT_PATH}" ]; then
+            echo "ERROR: Embedded keyboard extension not found at ${EXT_PATH}"
+            exit 1
+          fi
+
+          rm -rf build/Payload "build/${IPA_NAME}" "build/${IPA_NAME}.sha256"
+          mkdir -p build/Payload
+          cp -R "${APP_PATH}" build/Payload/
+          (cd build && zip -r -y "${IPA_NAME}" Payload && shasum -a 256 "${IPA_NAME}" > "${IPA_NAME}.sha256")
+          ls -lh "build/${IPA_NAME}" "build/${IPA_NAME}.sha256"
+          cat "build/${IPA_NAME}.sha256"
+
+      - name: Upload release IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IClipVault-${{ steps.meta.outputs.tag }}-unsigned-ipa
+          path: |
+            build/IClipVault-${{ steps.meta.outputs.tag }}-unsigned.ipa
+            build/IClipVault-${{ steps.meta.outputs.tag }}-unsigned.ipa.sha256
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          IPA_FILE="build/IClipVault-${TAG}-unsigned.ipa"
+          SHA_FILE="build/IClipVault-${TAG}-unsigned.ipa.sha256"
+          CHECKSUM=$(awk '{print $1}' "${SHA_FILE}")
+
+          cat <<EOF > build/release-notes.md
+          ## IClipVault ${TAG}
+
+          Local-first multi-item clipboard manager and custom keyboard extension for iOS (**iOS 17.0+**, compiled with **Xcode 26 / iOS 26 SDK**).
+
+          ### Downloads
+          - **\`IClipVault-${TAG}-unsigned.ipa\`** — Unsigned Release IPA (includes both \`IClipVault\` main app and \`IClipVaultKeyboard\` extension).
+          - **SHA-256:** \`${CHECKSUM}\`
+
+          ### Highlights
+          - **Apple HIG Redesign & iOS 26/27 Native UI:** 3-tab navigation (**Vault**, **Categories**, **Settings**), inline titles aligned with toolbar actions, time-grouped clip history (*Today / Yesterday / Previous 7 Days / Earlier*), Light/Dark/System appearance, and bilingual **Vietnamese / English** UI.
+          - **Fast Keyboard Extension:** Compact toolbar (*Recent · Pinned · Category* + quick inline search + zero-prompt \`PasteButton\`), one-tap text insertion, native key row, async startup loading, and optional **Auto-capture on keyboard open**.
+          - **Free Apple ID Sideloading Ready:** Automatic 3-tier shared storage (**App Group** → **Shared Keychain** with LZFSE compression → Local Fallback) plus built-in diagnostics and truthful Full Access status tracking.
+          - **Smart Organization & Privacy:** Memorable clip titles, customizable categories (icon, color, reorder, rename sync), OTP & Luhn card warnings, automatic expiry for unpinned OTP clips, optional Face ID app lock, local JSON backup export/import, and cross-process SHA-256 delete suppression so deleted clips never re-capture automatically.
+
+          ### How to Install (Sideloadly)
+          1. Download **\`IClipVault-${TAG}-unsigned.ipa\`** below.
+          2. Open **Sideloadly**, connect your iPhone via USB, drag the \`.ipa\` in, keep **Use automatic bundle ID** checked, and click **Start**.
+          3. On your iPhone:
+             - *Settings → General → VPN & Device Management → Trust*
+             - *Settings → General → Keyboard → Keyboards → Add New Keyboard → IClipVault → Allow Full Access*
+             - *(Optional)* *Settings → Apps → IClipVault → Paste from Other Apps → Allow*
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "IClipVault ${TAG}" --notes-file build/release-notes.md
+            gh release upload "${TAG}" "${IPA_FILE}" "${SHA_FILE}" --clobber
+          else
+            gh release create "${TAG}" "${IPA_FILE}" "${SHA_FILE}" \
+              --title "IClipVault ${TAG}" \
+              --notes-file build/release-notes.md
+          fi
