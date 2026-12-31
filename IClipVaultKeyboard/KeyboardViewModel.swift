@@ -157,6 +157,10 @@ final class KeyboardViewModel: ObservableObject {
             return
         }
 
+        guard store.shouldAutoCapture(rawText) else {
+            return
+        }
+
         let result = store.saveText(rawText, source: .keyboard)
         self.items = store.loadItems()
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum SaveClipResult: Equatable, Sendable {
@@ -19,9 +20,15 @@ final class ClipVaultStore: @unchecked Sendable {
     private let fileManager = FileManager.default
     private var resolvedContainer: ResolvedVaultContainer
 
+    private struct CaptureState: Codable {
+        var lastProcessedHash: String?
+        var suppressedHashes: [String]
+    }
+
     private static let keychainClipsAccount = "iclipvault.clips.v1"
     private static let keychainSettingsAccount = "iclipvault.settings.v1"
     private static let keychainHeartbeatAccount = "iclipvault.keyboard.heartbeat.v1"
+    private static let keychainCaptureStateAccount = "iclipvault.capture_state.v1"
 
     private var clipsFileURL: URL {
         resolvedContainer.directoryURL.appendingPathComponent("clips.json")
@@ -33,6 +40,10 @@ final class ClipVaultStore: @unchecked Sendable {
 
     private var heartbeatFileURL: URL {
         resolvedContainer.directoryURL.appendingPathComponent("keyboard_heartbeat.json")
+    }
+
+    private var captureStateFileURL: URL {
+        resolvedContainer.directoryURL.appendingPathComponent("capture_state.json")
     }
 
     init() {
@@ -52,6 +63,41 @@ final class ClipVaultStore: @unchecked Sendable {
         resolvedContainer = AppGroupResolver.resolve(fileManager: fileManager)
         migrateLocalFallbackToKeychainUnlocked()
         return resolvedContainer.diagnostics
+    }
+
+    // MARK: - Cross-Process Auto-Capture Deduplication & Delete Suppression
+
+    static func contentHash(_ text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Returns `false` if this exact clipboard text was already processed or deleted,
+    /// preventing deleted or expired clips from resurrecting across app/keyboard restarts.
+    func shouldAutoCapture(_ rawText: String) -> Bool {
+        guard !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        let state = readCaptureStateUnlocked()
+        let hash = Self.contentHash(rawText)
+        if state.lastProcessedHash == hash {
+            return false
+        }
+        if state.suppressedHashes.contains(hash) {
+            return false
+        }
+        return true
+    }
+
+    func markClipboardHandled(_ rawText: String) {
+        guard !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        let hash = Self.contentHash(rawText)
+        let state = CaptureState(lastProcessedHash: hash, suppressedHashes: [])
+        writeCaptureStateUnlocked(state)
     }
 
     // MARK: - Keyboard Heartbeat (Truthful Extension Status)
@@ -244,6 +290,7 @@ final class ClipVaultStore: @unchecked Sendable {
             items.insert(existing, at: 0)
             items = enforcePolicyUnlocked(on: items, settings: settings)
             writeItemsUnlocked(items)
+            recordHandledHashUnlocked(Self.contentHash(rawText))
             return .movedToTop(existing)
         }
 
@@ -257,6 +304,7 @@ final class ClipVaultStore: @unchecked Sendable {
         items.insert(newItem, at: 0)
         items = enforcePolicyUnlocked(on: items, settings: settings)
         writeItemsUnlocked(items)
+        recordHandledHashUnlocked(Self.contentHash(rawText))
         return .added(newItem)
     }
 
@@ -377,8 +425,12 @@ final class ClipVaultStore: @unchecked Sendable {
         defer { lock.unlock() }
 
         var items = readItemsUnlocked()
+        let deletedHashes = items
+            .filter { $0.id == id }
+            .map { Self.contentHash($0.content) }
         items.removeAll { $0.id == id }
         writeItemsUnlocked(items)
+        recordSuppressedHashesUnlocked(deletedHashes)
     }
 
     @discardableResult
@@ -387,9 +439,13 @@ final class ClipVaultStore: @unchecked Sendable {
         defer { lock.unlock() }
 
         let items = readItemsUnlocked()
+        let removedHashes = items
+            .filter { !$0.isPinned }
+            .map { Self.contentHash($0.content) }
         let pinnedOnly = items.filter(\.isPinned)
         let removedCount = items.count - pinnedOnly.count
         writeItemsUnlocked(pinnedOnly)
+        recordSuppressedHashesUnlocked(removedHashes)
         return removedCount
     }
 
@@ -398,9 +454,11 @@ final class ClipVaultStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        let count = readItemsUnlocked().count
+        let items = readItemsUnlocked()
+        let removedHashes = items.map { Self.contentHash($0.content) }
         writeItemsUnlocked([])
-        return count
+        recordSuppressedHashesUnlocked(removedHashes)
+        return items.count
     }
 
     // MARK: - Backup Export / Import
@@ -581,6 +639,51 @@ final class ClipVaultStore: @unchecked Sendable {
                 accessGroup: kcGroup
             )
         }
+    }
+
+    private func recordHandledHashUnlocked(_ hash: String) {
+        let state = CaptureState(lastProcessedHash: hash, suppressedHashes: [])
+        writeCaptureStateUnlocked(state)
+    }
+
+    private func recordSuppressedHashesUnlocked(_ hashes: [String]) {
+        guard !hashes.isEmpty else { return }
+        var state = readCaptureStateUnlocked()
+        var merged = state.suppressedHashes
+        for h in hashes where !merged.contains(h) {
+            merged.insert(h, at: 0)
+        }
+        state.suppressedHashes = Array(merged.prefix(50))
+        writeCaptureStateUnlocked(state)
+    }
+
+    private func readCaptureStateUnlocked() -> CaptureState {
+        let data: Data?
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            data = SharedKeychainHelper.read(account: Self.keychainCaptureStateAccount, accessGroup: kcGroup)
+                ?? coordinatedRead(from: captureStateFileURL)
+        } else {
+            data = coordinatedRead(from: captureStateFileURL)
+        }
+        guard let data,
+              let decoded = try? JSONDecoder().decode(CaptureState.self, from: data) else {
+            return CaptureState(lastProcessedHash: nil, suppressedHashes: [])
+        }
+        return decoded
+    }
+
+    private func writeCaptureStateUnlocked(_ state: CaptureState) {
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            SharedKeychainHelper.write(
+                data: data,
+                account: Self.keychainCaptureStateAccount,
+                accessGroup: kcGroup
+            )
+        }
+        coordinatedWrite(data, to: captureStateFileURL)
     }
 
     private func readItemsUnlocked() -> [ClipItem] {

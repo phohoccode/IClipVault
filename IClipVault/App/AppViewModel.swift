@@ -198,6 +198,10 @@ final class AppViewModel: ObservableObject {
             return
         }
 
+        if !userInitiated && !store.shouldAutoCapture(text) {
+            return
+        }
+
         let result = store.saveText(text, source: .app)
         items = store.loadItems()
 
@@ -221,6 +225,7 @@ final class AppViewModel: ObservableObject {
         let pasteboard = UIPasteboard.general
         pasteboard.string = item.content
         lastSeenChangeCount = pasteboard.changeCount
+        store.markClipboardHandled(item.content)
         triggerHaptic(.light)
         showFeedback(L10n.toastCopied(language))
     }
