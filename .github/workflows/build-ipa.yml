@@ -16,15 +16,22 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-26
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inspect Xcode environment
+      - name: Select latest Xcode 26 and inspect environment
         run: |
           ls -d /Applications/Xcode*.app || true
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "${XCODE_APP}" ]; then
+            echo "ERROR: No Xcode_26*.app found on runner"
+            exit 1
+          fi
+          echo "Selecting ${XCODE_APP}"
+          sudo xcode-select -s "${XCODE_APP}"
           xcodebuild -version
           xcodebuild -showsdks
 
