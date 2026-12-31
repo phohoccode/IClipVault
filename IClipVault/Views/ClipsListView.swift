@@ -32,11 +32,24 @@ struct ClipsListView: View {
                 ICVInlineTitleToolbarItem(title: L10n.tabVault(lang))
 
                 if !viewModel.items.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        PasteButton(payloadType: String.self) { strings in
-                            viewModel.handlePastedStrings(strings)
+                    if #available(iOS 26.0, *) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            PasteButton(payloadType: String.self) { strings in
+                                viewModel.handlePastedStrings(strings)
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
                         }
-                        .labelStyle(.iconOnly)
+                        .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            PasteButton(payloadType: String.self) { strings in
+                                viewModel.handlePastedStrings(strings)
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonBorderShape(.circle)
+                        }
                     }
                 }
 
