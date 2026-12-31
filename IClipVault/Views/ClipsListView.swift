@@ -31,6 +31,15 @@ struct ClipsListView: View {
             .toolbar {
                 ICVInlineTitleToolbarItem(title: L10n.tabVault(lang))
 
+                if !viewModel.items.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        PasteButton(payloadType: String.self) { strings in
+                            viewModel.handlePastedStrings(strings)
+                        }
+                        .labelStyle(.iconOnly)
+                    }
+                }
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isAddingClip = true
@@ -84,11 +93,6 @@ struct ClipsListView: View {
                         Image(systemName: "ellipsis.circle")
                     }
                     .accessibilityLabel(L10n.moreOptions(lang))
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if !viewModel.items.isEmpty {
-                    thumbPasteBar
                 }
             }
             .sheet(isPresented: $isAddingClip) {
@@ -239,20 +243,6 @@ struct ClipsListView: View {
         .padding(.horizontal, ICVSpacing.md)
         .padding(.top, ICVSpacing.xs)
         .padding(.bottom, ICVSpacing.xs)
-    }
-
-    /// Single floating Liquid Glass paste button positioned cleanly above the tab bar.
-    private var thumbPasteBar: some View {
-        HStack {
-            Spacer()
-            PasteButton(payloadType: String.self) { strings in
-                viewModel.handlePastedStrings(strings)
-            }
-            .icvGlassButtonStyle(prominent: true)
-            .controlSize(.large)
-        }
-        .padding(.horizontal, ICVSpacing.md)
-        .padding(.bottom, ICVSpacing.sm)
     }
 
     private var sharedStorageWarningBanner: some View {

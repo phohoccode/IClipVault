@@ -378,6 +378,11 @@ final class AppViewModel: ObservableObject {
         UIApplication.shared.open(url)
     }
 
+    func openShortcutsApp() {
+        guard let url = URL(string: "shortcuts://") else { return }
+        UIApplication.shared.open(url)
+    }
+
     func showFeedback(_ message: String) {
         feedbackTask?.cancel()
         feedbackMessage = message

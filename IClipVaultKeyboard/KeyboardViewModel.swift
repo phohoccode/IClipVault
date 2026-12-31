@@ -26,6 +26,7 @@ final class KeyboardViewModel: ObservableObject {
     private let store: ClipVaultStore
     private var statusTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
+    private var lastSeenChangeCount: Int = -1
 
     init(store: ClipVaultStore = .shared) {
         self.store = store
@@ -105,6 +106,9 @@ final class KeyboardViewModel: ObservableObject {
                    !self.availableCategories.contains(where: { $0.caseInsensitiveCompare(selectedCategory) == .orderedSame }) {
                     self.selectedCategory = nil
                 }
+                if hasFullAccess && loadedSettings.autoCaptureOnKeyboardOpen {
+                    self.autoCaptureFromPasteboardIfNeeded()
+                }
             }
         }
     }
@@ -134,8 +138,37 @@ final class KeyboardViewModel: ObservableObject {
         searchQuery = ""
     }
 
+    /// Captures newly copied clipboard text automatically when the keyboard opens (if enabled in Settings).
+    private func autoCaptureFromPasteboardIfNeeded() {
+        let pasteboard = UIPasteboard.general
+        let currentCount = pasteboard.changeCount
+        guard currentCount != lastSeenChangeCount else { return }
+
+        guard pasteboard.hasStrings else {
+            lastSeenChangeCount = currentCount
+            return
+        }
+
+        let clipboardText = pasteboard.string
+        lastSeenChangeCount = pasteboard.changeCount
+
+        guard let rawText = clipboardText,
+              !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+
+        let result = store.saveText(rawText, source: .keyboard)
+        self.items = store.loadItems()
+
+        if case .added = result {
+            triggerHaptic()
+            showStatus(L10n.toastSavedNew(language))
+        }
+    }
+
     /// Saves text delivered directly by Apple's native `PasteButton` (zero permission popup).
     func handlePastedStrings(_ strings: [String]) {
+        lastSeenChangeCount = UIPasteboard.general.changeCount
         guard let rawText = strings.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             showStatus(L10n.toastClipboardEmpty(language))
             return

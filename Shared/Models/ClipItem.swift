@@ -202,6 +202,7 @@ struct VaultSettings: Codable, Equatable, Sendable {
     var maxUnpinnedItems: Int
     var autoDeleteDays: Int?
     var autoCaptureOnOpen: Bool
+    var autoCaptureOnKeyboardOpen: Bool
     var customTags: [String]
     var categoryStyles: [String: CategoryStyle]
     var otpAutoDeleteMinutes: Int?
@@ -218,6 +219,7 @@ struct VaultSettings: Codable, Equatable, Sendable {
         case maxUnpinnedItems
         case autoDeleteDays
         case autoCaptureOnOpen
+        case autoCaptureOnKeyboardOpen
         case customTags
         case categoryStyles
         case otpAutoDeleteMinutes
@@ -230,6 +232,7 @@ struct VaultSettings: Codable, Equatable, Sendable {
         maxUnpinnedItems: Int = 100,
         autoDeleteDays: Int? = 30,
         autoCaptureOnOpen: Bool = true,
+        autoCaptureOnKeyboardOpen: Bool = true,
         customTags: [String] = VaultSettings.defaultTags,
         categoryStyles: [String: CategoryStyle] = [:],
         otpAutoDeleteMinutes: Int? = 10,
@@ -240,6 +243,7 @@ struct VaultSettings: Codable, Equatable, Sendable {
         self.maxUnpinnedItems = maxUnpinnedItems
         self.autoDeleteDays = autoDeleteDays
         self.autoCaptureOnOpen = autoCaptureOnOpen
+        self.autoCaptureOnKeyboardOpen = autoCaptureOnKeyboardOpen
         self.customTags = ClipItem.normalizeTags(customTags)
         self.categoryStyles = categoryStyles
         self.otpAutoDeleteMinutes = otpAutoDeleteMinutes
@@ -253,6 +257,7 @@ struct VaultSettings: Codable, Equatable, Sendable {
         maxUnpinnedItems = try container.decodeIfPresent(Int.self, forKey: .maxUnpinnedItems) ?? 100
         autoDeleteDays = try container.decodeIfPresent(Int.self, forKey: .autoDeleteDays)
         autoCaptureOnOpen = try container.decodeIfPresent(Bool.self, forKey: .autoCaptureOnOpen) ?? true
+        autoCaptureOnKeyboardOpen = try container.decodeIfPresent(Bool.self, forKey: .autoCaptureOnKeyboardOpen) ?? true
         let decodedTags = try container.decodeIfPresent([String].self, forKey: .customTags)
         customTags = ClipItem.normalizeTags(decodedTags ?? VaultSettings.defaultTags)
         categoryStyles = try container.decodeIfPresent([String: CategoryStyle].self, forKey: .categoryStyles) ?? [:]

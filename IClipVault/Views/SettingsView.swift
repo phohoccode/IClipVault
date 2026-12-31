@@ -67,6 +67,16 @@ struct SettingsView: View {
                         )
                     )
 
+                    Toggle(
+                        L10n.settingsAutoCaptureKeyboard(lang),
+                        isOn: Binding(
+                            get: { viewModel.settings.autoCaptureOnKeyboardOpen },
+                            set: { newValue in
+                                viewModel.updateSettings { $0.autoCaptureOnKeyboardOpen = newValue }
+                            }
+                        )
+                    )
+
                     Picker(
                         L10n.settingsMaxUnpinned(lang),
                         selection: Binding(
@@ -189,6 +199,12 @@ struct SettingsView: View {
 
                 // 5. Shortcuts
                 Section {
+                    Button {
+                        viewModel.openShortcutsApp()
+                    } label: {
+                        Label(L10n.openShortcutsApp(lang), systemImage: "square.stack.3d.up")
+                    }
+
                     NavigationLink {
                         SetupGuideView()
                     } label: {

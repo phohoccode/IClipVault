@@ -345,8 +345,8 @@ enum L10n {
 
     static func settingsKeyboardFooter(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "iOS không cho app chính đọc trực tiếp trạng thái Full Access; giá trị trên được cập nhật tự động mỗi khi bạn mở bàn phím IClipVault."
-            : "iOS does not let the main app read Full Access directly; this updates automatically whenever you open the IClipVault keyboard."
+            ? "Cập nhật tự động mỗi khi mở bàn phím IClipVault."
+            : "Updates automatically when opening IClipVault Keyboard."
     }
 
     static func settingsClipboardSection(_ lang: AppLanguage) -> String {
@@ -354,7 +354,11 @@ enum L10n {
     }
 
     static func settingsAutoCapture(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tự lưu khi mở app" : "Auto-capture on open"
+        lang == .vi ? "Tự lưu khi mở app" : "Auto-capture on app open"
+    }
+
+    static func settingsAutoCaptureKeyboard(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tự lưu khi mở bàn phím" : "Auto-capture on keyboard open"
     }
 
     static func settingsMaxUnpinned(_ lang: AppLanguage) -> String {
@@ -389,8 +393,8 @@ enum L10n {
 
     static func settingsPinnedNote(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Các mục đã ghim luôn được giữ lại. Dữ liệu lưu 100% cục bộ trên iPhone."
-            : "Pinned clips are always kept. All data stays 100% local on your iPhone."
+            ? "Mục đã ghim luôn được giữ. Dữ liệu lưu 100% cục bộ."
+            : "Pinned clips are always kept. Stored 100% locally."
     }
 
     static func settingsExportJSON(_ lang: AppLanguage) -> String {
@@ -445,8 +449,8 @@ enum L10n {
 
     static func settingsFaceIDFooter(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Yêu cầu Face ID hoặc mật mã máy khi mở IClipVault. Bàn phím vẫn dán nhanh bình thường."
-            : "Require Face ID or passcode when opening IClipVault. The keyboard remains ready for quick pasting."
+            ? "Chỉ khóa app chính; bàn phím vẫn dán nhanh."
+            : "Locks main app only; keyboard stays ready."
     }
 
     static func lockScreenTitle(_ lang: AppLanguage) -> String {
@@ -475,8 +479,12 @@ enum L10n {
 
     static func settingsShortcutsSummary(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Gán tác vụ \"Lưu Clipboard vào IClipVault\" vào Chạm mặt sau (Back Tap) hoặc Trung tâm điều khiển để lưu nhanh không cần mở app."
-            : "Bind \"Save Clipboard to IClipVault\" to Back Tap or Control Center to capture clips without opening the app."
+            ? "Gán vào Chạm mặt sau hoặc Trung tâm điều khiển."
+            : "Bind to Back Tap or Control Center."
+    }
+
+    static func openShortcutsApp(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Mở app Phím tắt" : "Open Shortcuts App"
     }
 
     static func settingsAboutSection(_ lang: AppLanguage) -> String {
