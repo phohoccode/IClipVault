@@ -1,0 +1,72 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode environment
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release app
+        run: |
+          xcodebuild \
+            -project IClipVault.xcodeproj \
+            -scheme IClipVault \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/IClipVault.app"
+          EXT_PATH="${APP_PATH}/PlugIns/IClipVaultKeyboard.appex"
+
+          if [ ! -d "${APP_PATH}" ]; then
+            echo "ERROR: Built app not found at ${APP_PATH}"
+            exit 1
+          fi
+
+          if [ ! -d "${EXT_PATH}" ]; then
+            echo "ERROR: Embedded keyboard extension not found at ${EXT_PATH}"
+            ls -la "${APP_PATH}"
+            exit 1
+          fi
+
+          rm -rf build/Payload build/IClipVault-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "${APP_PATH}" build/Payload/
+          (cd build && zip -r -y IClipVault-unsigned.ipa Payload)
+          ls -lh build/IClipVault-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IClipVault-unsigned-ipa
+          path: build/IClipVault-unsigned.ipa
+          retention-days: 30

@@ -1,0 +1,17 @@
+# Xcode & build outputs
+*.xcodeproj/
+*.xcworkspace/
+build/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+
+# Session handoff context (local only)
+IClipVault_CONTEXT.md

@@ -1,0 +1,437 @@
+import Foundation
+
+enum SaveClipResult: Equatable, Sendable {
+    case added(ClipItem)
+    case movedToTop(ClipItem)
+    case ignoredEmpty
+}
+
+struct ImportSummary: Equatable, Sendable {
+    let addedCount: Int
+    let updatedCount: Int
+    let skippedCount: Int
+}
+
+final class ClipVaultStore: @unchecked Sendable {
+    static let shared = ClipVaultStore()
+
+    private let lock = NSLock()
+    private let fileManager = FileManager.default
+    private var resolvedContainer: ResolvedVaultContainer
+
+    private var clipsFileURL: URL {
+        resolvedContainer.directoryURL.appendingPathComponent("clips.json")
+    }
+
+    private var settingsFileURL: URL {
+        resolvedContainer.directoryURL.appendingPathComponent("settings.json")
+    }
+
+    init() {
+        self.resolvedContainer = AppGroupResolver.resolve()
+    }
+
+    var diagnostics: AppGroupDiagnostics {
+        lock.lock()
+        defer { lock.unlock() }
+        return resolvedContainer.diagnostics
+    }
+
+    func refreshContainerResolution() -> AppGroupDiagnostics {
+        lock.lock()
+        defer { lock.unlock() }
+        resolvedContainer = AppGroupResolver.resolve(fileManager: fileManager)
+        return resolvedContainer.diagnostics
+    }
+
+    // MARK: - Settings
+
+    func loadSettings() -> VaultSettings {
+        lock.lock()
+        defer { lock.unlock() }
+        return readSettingsUnlocked()
+    }
+
+    func saveSettings(_ settings: VaultSettings) {
+        lock.lock()
+        defer { lock.unlock() }
+        writeSettingsUnlocked(settings)
+
+        // Immediately enforce any tightened limits or retention windows.
+        var items = readItemsUnlocked()
+        let pruned = enforcePolicyUnlocked(on: items, settings: settings)
+        if pruned != items {
+            items = pruned
+            writeItemsUnlocked(items)
+        }
+    }
+
+    // MARK: - Clips Read / Mutate
+
+    func loadItems() -> [ClipItem] {
+        lock.lock()
+        defer { lock.unlock() }
+        let items = readItemsUnlocked()
+        return sortUnlocked(items)
+    }
+
+    @discardableResult
+    func applyRetentionPolicy() -> [ClipItem] {
+        lock.lock()
+        defer { lock.unlock() }
+        let settings = readSettingsUnlocked()
+        let current = readItemsUnlocked()
+        let pruned = enforcePolicyUnlocked(on: current, settings: settings)
+        if pruned != current {
+            writeItemsUnlocked(pruned)
+        }
+        return sortUnlocked(pruned)
+    }
+
+    @discardableResult
+    func saveText(_ rawText: String, source: ClipSource) -> SaveClipResult {
+        guard !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .ignoredEmpty
+        }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        let settings = readSettingsUnlocked()
+        var items = readItemsUnlocked()
+        let now = Date()
+
+        if let existingIndex = items.firstIndex(where: { $0.content == rawText }) {
+            var existing = items.remove(at: existingIndex)
+            let classified = ClipClassifier.classify(rawText)
+            existing.updatedAt = now
+            existing.kind = classified.kind
+            existing.sensitiveKind = classified.sensitive
+            items.insert(existing, at: 0)
+            items = enforcePolicyUnlocked(on: items, settings: settings)
+            writeItemsUnlocked(items)
+            return .movedToTop(existing)
+        }
+
+        let newItem = ClipItem(
+            content: rawText,
+            createdAt: now,
+            updatedAt: now,
+            isPinned: false,
+            source: source
+        )
+        items.insert(newItem, at: 0)
+        items = enforcePolicyUnlocked(on: items, settings: settings)
+        writeItemsUnlocked(items)
+        return .added(newItem)
+    }
+
+    @discardableResult
+    func addManualClip(content: String, isPinned: Bool) -> ClipItem? {
+        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        let settings = readSettingsUnlocked()
+        var items = readItemsUnlocked()
+        let now = Date()
+
+        if let existingIndex = items.firstIndex(where: { $0.content == content }) {
+            var existing = items.remove(at: existingIndex)
+            existing.updatedAt = now
+            existing.isPinned = isPinned || existing.isPinned
+            let classified = ClipClassifier.classify(content)
+            existing.kind = classified.kind
+            existing.sensitiveKind = classified.sensitive
+            items.insert(existing, at: 0)
+            items = enforcePolicyUnlocked(on: items, settings: settings)
+            writeItemsUnlocked(items)
+            return existing
+        }
+
+        let item = ClipItem(
+            content: content,
+            createdAt: now,
+            updatedAt: now,
+            isPinned: isPinned,
+            source: .manual
+        )
+        items.insert(item, at: 0)
+        items = enforcePolicyUnlocked(on: items, settings: settings)
+        writeItemsUnlocked(items)
+        return item
+    }
+
+    @discardableResult
+    func updateClip(id: UUID, content: String, isPinned: Bool) -> ClipItem? {
+        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        let settings = readSettingsUnlocked()
+        var items = readItemsUnlocked()
+        guard let index = items.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+
+        var updated = items[index]
+        updated.content = content
+        updated.isPinned = isPinned
+        updated.updatedAt = Date()
+        let classified = ClipClassifier.classify(content)
+        updated.kind = classified.kind
+        updated.sensitiveKind = classified.sensitive
+        items[index] = updated
+
+        // Deduplicate if another clip now has identical content.
+        items.removeAll { $0.id != id && $0.content == content }
+
+        items = enforcePolicyUnlocked(on: items, settings: settings)
+        writeItemsUnlocked(items)
+        return updated
+    }
+
+    @discardableResult
+    func togglePin(id: UUID) -> ClipItem? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let settings = readSettingsUnlocked()
+        var items = readItemsUnlocked()
+        guard let index = items.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+
+        items[index].isPinned.toggle()
+        let updated = items[index]
+        items = enforcePolicyUnlocked(on: items, settings: settings)
+        writeItemsUnlocked(items)
+        return updated
+    }
+
+    func deleteClip(id: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        var items = readItemsUnlocked()
+        items.removeAll { $0.id == id }
+        writeItemsUnlocked(items)
+    }
+
+    @discardableResult
+    func clearUnpinned() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let items = readItemsUnlocked()
+        let pinnedOnly = items.filter(\.isPinned)
+        let removedCount = items.count - pinnedOnly.count
+        writeItemsUnlocked(pinnedOnly)
+        return removedCount
+    }
+
+    @discardableResult
+    func clearAll() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let count = readItemsUnlocked().count
+        writeItemsUnlocked([])
+        return count
+    }
+
+    // MARK: - Backup Export / Import
+
+    func exportBackupData() throws -> Data {
+        lock.lock()
+        let items = sortUnlocked(readItemsUnlocked())
+        let settings = readSettingsUnlocked()
+        lock.unlock()
+
+        let payload = VaultBackupPayload(
+            version: 1,
+            exportedAt: Date(),
+            items: items,
+            settings: settings
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(payload)
+    }
+
+    func importBackupData(_ data: Data, replaceExisting: Bool = false) throws -> ImportSummary {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let importedItems: [ClipItem]
+        let importedSettings: VaultSettings?
+
+        if let payload = try? decoder.decode(VaultBackupPayload.self, from: data) {
+            importedItems = payload.items
+            importedSettings = payload.settings
+        } else {
+            // Also accept a plain JSON array of ClipItem for flexibility.
+            importedItems = try decoder.decode([ClipItem].self, from: data)
+            importedSettings = nil
+        }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        let settings = importedSettings ?? readSettingsUnlocked()
+        if let importedSettings {
+            writeSettingsUnlocked(importedSettings)
+        }
+
+        var existing = replaceExisting ? [] : readItemsUnlocked()
+        var added = 0
+        var updated = 0
+        var skipped = 0
+
+        for rawItem in importedItems {
+            guard !rawItem.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                skipped += 1
+                continue
+            }
+
+            if let idx = existing.firstIndex(where: { $0.content == rawItem.content }) {
+                var merged = existing[idx]
+                let changed = (rawItem.isPinned && !merged.isPinned) || rawItem.updatedAt > merged.updatedAt
+                merged.isPinned = merged.isPinned || rawItem.isPinned
+                merged.updatedAt = max(merged.updatedAt, rawItem.updatedAt)
+                merged.createdAt = min(merged.createdAt, rawItem.createdAt)
+                existing[idx] = merged
+                if changed {
+                    updated += 1
+                } else {
+                    skipped += 1
+                }
+            } else {
+                let classified = ClipClassifier.classify(rawItem.content)
+                let normalized = ClipItem(
+                    id: rawItem.id,
+                    content: rawItem.content,
+                    createdAt: rawItem.createdAt,
+                    updatedAt: rawItem.updatedAt,
+                    isPinned: rawItem.isPinned,
+                    kind: classified.kind,
+                    sensitiveKind: classified.sensitive,
+                    source: .imported
+                )
+                existing.append(normalized)
+                added += 1
+            }
+        }
+
+        existing = enforcePolicyUnlocked(on: existing, settings: settings)
+        writeItemsUnlocked(existing)
+
+        return ImportSummary(addedCount: added, updatedCount: updated, skippedCount: skipped)
+    }
+
+    // MARK: - Internal Helpers
+
+    private func sortUnlocked(_ items: [ClipItem]) -> [ClipItem] {
+        items.sorted { lhs, rhs in
+            if lhs.isPinned != rhs.isPinned {
+                return lhs.isPinned && !rhs.isPinned
+            }
+            if lhs.updatedAt != rhs.updatedAt {
+                return lhs.updatedAt > rhs.updatedAt
+            }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    private func enforcePolicyUnlocked(on items: [ClipItem], settings: VaultSettings) -> [ClipItem] {
+        let now = Date()
+        let pinned = items
+            .filter(\.isPinned)
+            .sorted { $0.updatedAt > $1.updatedAt }
+
+        var unpinned = items
+            .filter { !$0.isPinned }
+            .sorted { $0.updatedAt > $1.updatedAt }
+
+        if let maxDays = settings.autoDeleteDays, maxDays > 0 {
+            let cutoff = now.addingTimeInterval(-TimeInterval(maxDays) * 86_400)
+            unpinned = unpinned.filter { $0.updatedAt >= cutoff }
+        }
+
+        let maxLimit = max(1, settings.maxUnpinnedItems)
+        if unpinned.count > maxLimit {
+            unpinned = Array(unpinned.prefix(maxLimit))
+        }
+
+        return pinned + unpinned
+    }
+
+    private func readItemsUnlocked() -> [ClipItem] {
+        guard let data = coordinatedRead(from: clipsFileURL) else {
+            return []
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode([ClipItem].self, from: data)) ?? []
+    }
+
+    private func writeItemsUnlocked(_ items: [ClipItem]) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(sortUnlocked(items)) else { return }
+        coordinatedWrite(data, to: clipsFileURL)
+    }
+
+    private func readSettingsUnlocked() -> VaultSettings {
+        guard let data = coordinatedRead(from: settingsFileURL) else {
+            return VaultSettings()
+        }
+        let decoder = JSONDecoder()
+        return (try? decoder.decode(VaultSettings.self, from: data)) ?? VaultSettings()
+    }
+
+    private func writeSettingsUnlocked(_ settings: VaultSettings) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted]
+        guard let data = try? encoder.encode(settings) else { return }
+        coordinatedWrite(data, to: settingsFileURL)
+    }
+
+    private func coordinatedRead(from url: URL) -> Data? {
+        guard fileManager.fileExists(atPath: url.path) else {
+            return nil
+        }
+        let coordinator = NSFileCoordinator()
+        var coordinationError: NSError?
+        var result: Data?
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
+            result = try? Data(contentsOf: readURL)
+        }
+        if result == nil && coordinationError != nil {
+            result = try? Data(contentsOf: url)
+        }
+        return result
+    }
+
+    private func coordinatedWrite(_ data: Data, to url: URL) {
+        let dir = url.deletingLastPathComponent()
+        if !fileManager.fileExists(atPath: dir.path) {
+            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        let coordinator = NSFileCoordinator()
+        var coordinationError: NSError?
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writeURL in
+            try? data.write(to: writeURL, options: [.atomic])
+        }
+        if coordinationError != nil {
+            try? data.write(to: url, options: [.atomic])
+        }
+    }
+}

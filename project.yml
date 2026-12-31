@@ -1,0 +1,79 @@
+name: IClipVault
+options:
+  bundleIdPrefix: com.phohoccode
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  defaultConfig: Release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+
+targets:
+  IClipVault:
+    type: application
+    platform: iOS
+    sources:
+      - path: IClipVault
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: IClipVault
+        PRODUCT_BUNDLE_IDENTIFIER: com.phohoccode.iclipvault
+        INFOPLIST_FILE: IClipVault/Info.plist
+        CODE_SIGN_ENTITLEMENTS: IClipVault/IClipVault.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+    dependencies:
+      - target: IClipVaultKeyboard
+        embed: true
+
+  IClipVaultKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: IClipVaultKeyboard
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: IClipVaultKeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.phohoccode.iclipvault.keyboard
+        INFOPLIST_FILE: IClipVaultKeyboard/Info.plist
+        CODE_SIGN_ENTITLEMENTS: IClipVaultKeyboard/IClipVaultKeyboard.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+          - "@executable_path/../../Frameworks"
+
+schemes:
+  IClipVault:
+    build:
+      targets:
+        IClipVault: all
+        IClipVaultKeyboard: all
+    run:
+      config: Debug
+    archive:
+      config: Release
