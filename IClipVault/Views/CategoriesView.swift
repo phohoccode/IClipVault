@@ -80,11 +80,13 @@ struct CategoriesView: View {
                     .listStyle(.insetGrouped)
                 }
             }
-            .navigationTitle(L10n.tabCategories(lang))
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ICVInlineTitleToolbarItem(title: L10n.tabCategories(lang))
+
                 if !viewModel.settings.customTags.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         EditButton()
                     }
                 }

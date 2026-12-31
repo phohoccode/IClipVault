@@ -219,8 +219,11 @@ struct SettingsView: View {
                     }
                 }
             }
-            .navigationTitle(L10n.tabSettings(lang))
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ICVInlineTitleToolbarItem(title: L10n.tabSettings(lang))
+            }
             .fileExporter(
                 isPresented: $isExporting,
                 document: exportDocument,

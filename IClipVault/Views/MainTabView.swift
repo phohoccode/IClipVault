@@ -37,6 +37,7 @@ struct MainTabView: View {
             }
         }
         .preferredColorScheme(viewModel.settings.appearance.colorScheme)
+        .environment(\.locale, Locale(identifier: viewModel.language.localeIdentifier))
         .animation(reduceMotion ? .none : .snappy(duration: 0.22), value: viewModel.feedbackMessage)
         .sheet(isPresented: $showSetupSheet) {
             NavigationStack {

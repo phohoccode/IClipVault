@@ -180,3 +180,55 @@ struct CategoryBadgeIcon: View {
             .accessibilityHidden(true)
     }
 }
+
+// MARK: - iOS 26 Liquid Glass Adaptive Helpers
+
+extension View {
+    @ViewBuilder
+    func icvGlassButtonStyle(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent {
+                self
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+            } else {
+                self
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+            }
+        } else {
+            if prominent {
+                self
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+            } else {
+                self
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+            }
+        }
+    }
+}
+
+struct ICVInlineTitleToolbarItem: ToolbarContent {
+    let title: String
+
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) {
+                Text(title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(ICVColors.primaryText)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                Text(title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(ICVColors.primaryText)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+    }
+}

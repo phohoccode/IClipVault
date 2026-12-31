@@ -92,13 +92,13 @@ struct KeyboardRootView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.keyboardSearchA11y(lang))
 
-            // Native Apple PasteButton (icon-only, zero permission prompt)
+            // Native Apple PasteButton (icon-only, Liquid Glass, zero permission prompt)
             PasteButton(payloadType: String.self) { strings in
                 viewModel.handlePastedStrings(strings)
             }
             .labelStyle(.iconOnly)
+            .icvGlassButtonStyle(prominent: false)
             .controlSize(.small)
-            .buttonBorderShape(.roundedRectangle(radius: ICVRadius.key))
 
             // Refresh
             Button {

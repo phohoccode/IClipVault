@@ -21,14 +21,16 @@ struct ClipsListView: View {
                 }
             }
             .background(ICVColors.groupedBackground)
-            .navigationTitle(L10n.tabVault(lang))
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $viewModel.searchText,
                 placement: .navigationBarDrawer(displayMode: .automatic),
                 prompt: L10n.searchPlaceholder(lang)
             )
             .toolbar {
+                ICVInlineTitleToolbarItem(title: L10n.tabVault(lang))
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isAddingClip = true
@@ -110,7 +112,7 @@ struct ClipsListView: View {
                 PasteButton(payloadType: String.self) { strings in
                     viewModel.handlePastedStrings(strings)
                 }
-                .buttonBorderShape(.roundedRectangle(radius: ICVRadius.button))
+                .icvGlassButtonStyle(prominent: true)
                 .controlSize(.large)
 
                 Button(L10n.setupGuideTitle(lang), action: onOpenGuide)
@@ -239,23 +241,18 @@ struct ClipsListView: View {
         .padding(.bottom, ICVSpacing.xs)
     }
 
-    /// Single thumb-reachable primary clipboard save bar (zero popup via native PasteButton).
+    /// Single floating Liquid Glass paste button positioned cleanly above the tab bar.
     private var thumbPasteBar: some View {
         HStack {
             Spacer()
             PasteButton(payloadType: String.self) { strings in
                 viewModel.handlePastedStrings(strings)
             }
-            .buttonBorderShape(.roundedRectangle(radius: ICVRadius.button))
-            .controlSize(.regular)
-            .frame(minHeight: ICVSpacing.minTouchTarget)
+            .icvGlassButtonStyle(prominent: true)
+            .controlSize(.large)
         }
         .padding(.horizontal, ICVSpacing.md)
-        .padding(.vertical, ICVSpacing.xs)
-        .background(.bar)
-        .overlay(alignment: .top) {
-            Divider()
-        }
+        .padding(.bottom, ICVSpacing.sm)
     }
 
     private var sharedStorageWarningBanner: some View {

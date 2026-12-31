@@ -78,8 +78,8 @@ struct ClipEditorSheet: View {
                                 text = pasted
                             }
                         }
-                        .controlSize(.mini)
-                        .buttonBorderShape(.roundedRectangle(radius: 6))
+                        .icvGlassButtonStyle(prominent: false)
+                        .controlSize(.small)
                         .textCase(nil)
                     }
                 }
