@@ -13,7 +13,7 @@ struct ClipRowView: View {
             )
             .padding(.top, 2)
 
-            VStack(alignment: .leading, spacing: ICVSpacing.xxs) {
+            VStack(alignment: .leading, spacing: 3) {
                 if let title = item.displayTitle {
                     Text(title)
                         .font(.body.weight(.semibold))
@@ -21,13 +21,14 @@ struct ClipRowView: View {
                         .lineLimit(1)
                 }
 
-                Text(item.content)
+                Text(item.cleanMultilinePreview)
                     .font(item.displayTitle == nil ? .body : .subheadline)
                     .foregroundStyle(item.displayTitle == nil ? ICVColors.primaryText : ICVColors.secondaryText)
                     .lineLimit(item.displayTitle == nil ? 3 : 2)
                     .multilineTextAlignment(.leading)
 
                 metadataLine
+                    .padding(.top, 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -35,11 +36,11 @@ struct ClipRowView: View {
                 Image(systemName: "pin.fill")
                     .font(.caption)
                     .foregroundStyle(ICVColors.pin)
-                    .padding(.top, 4)
+                    .padding(.top, 3)
                     .accessibilityLabel(L10n.filterPinned(language))
             }
         }
-        .padding(.vertical, ICVSpacing.xxs)
+        .padding(.vertical, 2)
         .frame(minHeight: ICVSpacing.minTouchTarget, alignment: .leading)
         .contentShape(Rectangle())
     }

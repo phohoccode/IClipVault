@@ -164,6 +164,16 @@ struct ClipItem: Identifiable, Codable, Equatable, Hashable, Sendable {
             .joined(separator: " ")
     }
 
+    /// Trims leading/trailing whitespace and collapses empty lines so list previews never show blank gaps.
+    var cleanMultilinePreview: String {
+        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
+        let nonEmptyLines = normalized
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return nonEmptyLines.isEmpty ? singleLinePreview : nonEmptyLines.joined(separator: "\n")
+    }
+
     var firstURL: URL? {
         guard kind == .link else { return nil }
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)

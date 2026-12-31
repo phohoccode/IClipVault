@@ -31,28 +31,6 @@ struct ClipsListView: View {
             .toolbar {
                 ICVInlineTitleToolbarItem(title: L10n.tabVault(lang))
 
-                if !viewModel.items.isEmpty {
-                    if #available(iOS 26.0, *) {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            PasteButton(payloadType: String.self) { strings in
-                                viewModel.handlePastedStrings(strings)
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.circle)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    } else {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            PasteButton(payloadType: String.self) { strings in
-                                viewModel.handlePastedStrings(strings)
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonBorderShape(.circle)
-                        }
-                    }
-                }
-
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isAddingClip = true
@@ -64,6 +42,12 @@ struct ClipsListView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button {
+                            viewModel.captureFromPasteboard(userInitiated: true)
+                        } label: {
+                            Label(L10n.saveFromClipboard(lang), systemImage: "doc.on.clipboard")
+                        }
+
                         if !viewModel.availableCategories.isEmpty {
                             Menu(L10n.categoryFilterLabel(lang)) {
                                 Button {
@@ -180,6 +164,7 @@ struct ClipsListView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .listSectionSpacing(.compact)
                 .refreshable {
                     viewModel.reload()
                     viewModel.captureFromPasteboard(userInitiated: false)
@@ -197,65 +182,32 @@ struct ClipsListView: View {
             }
             .pickerStyle(.segmented)
 
-            if !viewModel.availableCategories.isEmpty {
-                HStack {
-                    Menu {
-                        Button {
-                            viewModel.selectedCategory = nil
-                        } label: {
-                            if viewModel.selectedCategory == nil {
-                                Label(L10n.allCategories(lang), systemImage: "checkmark")
-                            } else {
-                                Text(L10n.allCategories(lang))
-                            }
-                        }
-
-                        Divider()
-
-                        ForEach(viewModel.availableCategories, id: \.self) { category in
-                            Button {
-                                viewModel.selectedCategory = category
-                            } label: {
-                                if viewModel.selectedCategory?.caseInsensitiveCompare(category) == .orderedSame {
-                                    Label(category, systemImage: "checkmark")
-                                } else {
-                                    Text(category)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: ICVSpacing.xxs + 2) {
-                            Image(systemName: "line.3.horizontal.decrease")
-                                .font(.caption.weight(.medium))
-                            Text(viewModel.selectedCategory ?? L10n.allCategories(lang))
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2)
-                        }
-                        .foregroundStyle(viewModel.selectedCategory == nil ? ICVColors.secondaryText : ICVColors.accent)
-                        .frame(minHeight: 32)
-                    }
-
+            if let activeCategory = viewModel.selectedCategory {
+                HStack(spacing: ICVSpacing.xs) {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ICVColors.accent)
+                    Text("\(L10n.categoryFilterLabel(lang)): \(activeCategory)")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(ICVColors.accent)
+                        .lineLimit(1)
                     Spacer()
-
-                    if viewModel.selectedCategory != nil {
-                        Button {
-                            viewModel.selectedCategory = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(ICVColors.tertiaryText)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L10n.allCategories(lang))
+                    Button {
+                        viewModel.selectedCategory = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(ICVColors.tertiaryText)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.allCategories(lang))
                 }
+                .padding(.top, 2)
             }
         }
         .padding(.horizontal, ICVSpacing.md)
         .padding(.top, ICVSpacing.xs)
-        .padding(.bottom, ICVSpacing.xs)
+        .padding(.bottom, ICVSpacing.xxs)
     }
 
     private var sharedStorageWarningBanner: some View {

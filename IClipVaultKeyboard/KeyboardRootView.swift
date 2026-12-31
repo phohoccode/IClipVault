@@ -55,13 +55,8 @@ struct KeyboardRootView: View {
 
     private var compactToolbar: some View {
         HStack(spacing: ICVSpacing.xs) {
-            Image(systemName: "doc.on.clipboard")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(ICVColors.secondaryText)
-                .accessibilityHidden(true)
-
-            // Flat text tabs (no pill bloat)
-            HStack(spacing: ICVSpacing.sm) {
+            // Flat text tabs with ample room so Vietnamese labels never truncate
+            HStack(spacing: ICVSpacing.md) {
                 filterTabButton(title: L10n.filterRecent(lang), tab: .recent)
                 filterTabButton(title: L10n.filterPinned(lang), tab: .pinned)
 
@@ -70,7 +65,7 @@ struct KeyboardRootView: View {
                 }
             }
 
-            Spacer(minLength: ICVSpacing.xxs)
+            Spacer(minLength: ICVSpacing.xs)
 
             if let status = viewModel.statusMessage {
                 Text(status)
@@ -86,35 +81,20 @@ struct KeyboardRootView: View {
                 Image(systemName: viewModel.isSearching ? "xmark.circle.fill" : "magnifyingglass")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(viewModel.isSearching ? ICVColors.accent : ICVColors.secondaryText)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 30, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.keyboardSearchA11y(lang))
 
-            // Native Apple PasteButton (icon-only, Liquid Glass, zero permission prompt)
+            // Native Apple PasteButton (compact circular Liquid Glass icon, zero permission prompt)
             PasteButton(payloadType: String.self) { strings in
                 viewModel.handlePastedStrings(strings)
             }
             .labelStyle(.iconOnly)
             .icvGlassButtonStyle(prominent: false)
-            .controlSize(.small)
-
-            // Refresh
-            Button {
-                viewModel.refreshAsync(
-                    hasFullAccess: viewModel.hasFullAccess,
-                    needsInputModeSwitchKey: viewModel.needsInputModeSwitchKey
-                )
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(ICVColors.secondaryText)
-                    .frame(width: 30, height: 32)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.refreshAction(lang))
+            .buttonBorderShape(.circle)
+            .controlSize(.mini)
         }
         .padding(.horizontal, ICVSpacing.sm)
         .frame(height: 38)
@@ -130,6 +110,7 @@ struct KeyboardRootView: View {
                     .font(.footnote.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? ICVColors.accent : ICVColors.secondaryText)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 Rectangle()
                     .fill(isSelected ? ICVColors.accent : Color.clear)
                     .frame(height: 2)

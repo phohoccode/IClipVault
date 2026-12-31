@@ -658,6 +658,9 @@ enum L10n {
 
     // MARK: - Formatting
     static func relativeTime(from date: Date, language: AppLanguage) -> String {
+        if abs(Date().timeIntervalSince(date)) < 15 {
+            return language == .vi ? "Vừa xong" : "Just now"
+        }
         let formatter = language == .vi ? viRelativeFormatter : enRelativeFormatter
         return formatter.localizedString(for: date, relativeTo: Date())
     }

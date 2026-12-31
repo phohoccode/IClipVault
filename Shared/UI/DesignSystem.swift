@@ -152,13 +152,12 @@ struct ClipKindIconView: View {
         switch kind {
         case .link: return "link"
         case .phone: return "phone.fill"
-        case .text: return isPinned ? "pin.fill" : "doc.text"
+        case .text: return "doc.text"
         }
     }
 
     private var symbolColor: Color {
         if isSensitive { return ICVColors.warning }
-        if isPinned && kind == .text { return ICVColors.pin }
         switch kind {
         case .link: return .blue
         case .phone: return .green
