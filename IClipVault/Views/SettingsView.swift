@@ -107,18 +107,14 @@ struct SettingsView: View {
 
                 Section(L10n.diagnosticsSection(lang)) {
                     HStack {
-                        Image(systemName: viewModel.diagnostics.isUsingSharedAppGroup ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(viewModel.diagnostics.isUsingSharedAppGroup ? .green : .orange)
-                        Text(
-                            viewModel.diagnostics.isUsingSharedAppGroup
-                                ? L10n.diagnosticsStatusOK(lang)
-                                : L10n.diagnosticsStatusFallback(lang)
-                        )
-                        .font(.subheadline)
+                        Image(systemName: viewModel.diagnostics.isSharedBetweenTargets ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(viewModel.diagnostics.isSharedBetweenTargets ? .green : .orange)
+                        Text(L10n.diagnosticsStatus(for: viewModel.diagnostics.storageMode, lang))
+                            .font(.subheadline)
                     }
 
-                    LabeledContent(L10n.diagnosticsActiveGroup(lang)) {
-                        Text(viewModel.diagnostics.activeGroupID ?? "—")
+                    LabeledContent(L10n.diagnosticsActiveChannel(lang)) {
+                        Text(viewModel.diagnostics.activeSharedIdentifier ?? "—")
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                     }

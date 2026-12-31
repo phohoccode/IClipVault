@@ -23,7 +23,7 @@ struct MainTabView: View {
                     .tabItem {
                         Label(L10n.tabGuide(viewModel.language), systemImage: "checklist")
                     }
-                    .badge(viewModel.diagnostics.isUsingSharedAppGroup ? nil : "!")
+                    .badge(viewModel.diagnostics.isSharedBetweenTargets ? nil : "!")
                     .tag(2)
             }
 

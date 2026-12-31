@@ -19,6 +19,9 @@ final class ClipVaultStore: @unchecked Sendable {
     private let fileManager = FileManager.default
     private var resolvedContainer: ResolvedVaultContainer
 
+    private static let keychainClipsAccount = "iclipvault.clips.v1"
+    private static let keychainSettingsAccount = "iclipvault.settings.v1"
+
     private var clipsFileURL: URL {
         resolvedContainer.directoryURL.appendingPathComponent("clips.json")
     }
@@ -29,6 +32,7 @@ final class ClipVaultStore: @unchecked Sendable {
 
     init() {
         self.resolvedContainer = AppGroupResolver.resolve()
+        migrateLocalFallbackToKeychainIfNeeded()
     }
 
     var diagnostics: AppGroupDiagnostics {
@@ -41,6 +45,7 @@ final class ClipVaultStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         resolvedContainer = AppGroupResolver.resolve(fileManager: fileManager)
+        migrateLocalFallbackToKeychainUnlocked()
         return resolvedContainer.diagnostics
     }
 
@@ -373,8 +378,50 @@ final class ClipVaultStore: @unchecked Sendable {
         return pinned + unpinned
     }
 
+    private func migrateLocalFallbackToKeychainIfNeeded() {
+        lock.lock()
+        defer { lock.unlock() }
+        migrateLocalFallbackToKeychainUnlocked()
+    }
+
+    private func migrateLocalFallbackToKeychainUnlocked() {
+        guard resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+              let kcGroup = resolvedContainer.keychainAccessGroup else {
+            return
+        }
+
+        if SharedKeychainHelper.read(account: Self.keychainClipsAccount, accessGroup: kcGroup) == nil,
+           let localClipsData = coordinatedRead(from: clipsFileURL),
+           !localClipsData.isEmpty {
+            SharedKeychainHelper.write(
+                data: localClipsData,
+                account: Self.keychainClipsAccount,
+                accessGroup: kcGroup
+            )
+        }
+
+        if SharedKeychainHelper.read(account: Self.keychainSettingsAccount, accessGroup: kcGroup) == nil,
+           let localSettingsData = coordinatedRead(from: settingsFileURL),
+           !localSettingsData.isEmpty {
+            SharedKeychainHelper.write(
+                data: localSettingsData,
+                account: Self.keychainSettingsAccount,
+                accessGroup: kcGroup
+            )
+        }
+    }
+
     private func readItemsUnlocked() -> [ClipItem] {
-        guard let data = coordinatedRead(from: clipsFileURL) else {
+        let data: Data?
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            data = SharedKeychainHelper.read(account: Self.keychainClipsAccount, accessGroup: kcGroup)
+                ?? coordinatedRead(from: clipsFileURL)
+        } else {
+            data = coordinatedRead(from: clipsFileURL)
+        }
+
+        guard let data else {
             return []
         }
         let decoder = JSONDecoder()
@@ -386,11 +433,29 @@ final class ClipVaultStore: @unchecked Sendable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(sortUnlocked(items)) else { return }
+
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            SharedKeychainHelper.write(
+                data: data,
+                account: Self.keychainClipsAccount,
+                accessGroup: kcGroup
+            )
+        }
         coordinatedWrite(data, to: clipsFileURL)
     }
 
     private func readSettingsUnlocked() -> VaultSettings {
-        guard let data = coordinatedRead(from: settingsFileURL) else {
+        let data: Data?
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            data = SharedKeychainHelper.read(account: Self.keychainSettingsAccount, accessGroup: kcGroup)
+                ?? coordinatedRead(from: settingsFileURL)
+        } else {
+            data = coordinatedRead(from: settingsFileURL)
+        }
+
+        guard let data else {
             return VaultSettings()
         }
         let decoder = JSONDecoder()
@@ -401,6 +466,15 @@ final class ClipVaultStore: @unchecked Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted]
         guard let data = try? encoder.encode(settings) else { return }
+
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            SharedKeychainHelper.write(
+                data: data,
+                account: Self.keychainSettingsAccount,
+                accessGroup: kcGroup
+            )
+        }
         coordinatedWrite(data, to: settingsFileURL)
     }
 

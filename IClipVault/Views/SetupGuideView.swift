@@ -12,18 +12,14 @@ struct SetupGuideView: View {
                 Section(L10n.diagnosticsSection(lang)) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Image(systemName: diag.isUsingSharedAppGroup ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                            Image(systemName: diag.isSharedBetweenTargets ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                                 .font(.title3)
-                                .foregroundStyle(diag.isUsingSharedAppGroup ? .green : .orange)
-                            Text(
-                                diag.isUsingSharedAppGroup
-                                    ? L10n.diagnosticsStatusOK(lang)
-                                    : L10n.diagnosticsStatusFallback(lang)
-                            )
-                            .font(.headline)
+                                .foregroundStyle(diag.isSharedBetweenTargets ? .green : .orange)
+                            Text(L10n.diagnosticsStatus(for: diag.storageMode, lang))
+                                .font(.headline)
                         }
 
-                        if !diag.isUsingSharedAppGroup {
+                        if !diag.isSharedBetweenTargets {
                             Text(L10n.diagnosticsFallbackExplain(lang))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -31,8 +27,8 @@ struct SetupGuideView: View {
                     }
                     .padding(.vertical, 4)
 
-                    LabeledContent(L10n.diagnosticsActiveGroup(lang)) {
-                        Text(diag.activeGroupID ?? "None")
+                    LabeledContent(L10n.diagnosticsActiveChannel(lang)) {
+                        Text(diag.activeSharedIdentifier ?? "None")
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
@@ -46,7 +42,8 @@ struct SetupGuideView: View {
                     }
 
                     LabeledContent(L10n.diagnosticsProvisionedGroups(lang)) {
-                        Text(diag.provisioningGroupIDs.isEmpty ? "—" : diag.provisioningGroupIDs.joined(separator: ", "))
+                        let allGroups = diag.provisioningGroupIDs + diag.provisioningKeychainGroups
+                        Text(allGroups.isEmpty ? "—" : allGroups.joined(separator: ", "))
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)

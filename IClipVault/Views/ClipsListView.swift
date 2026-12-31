@@ -14,7 +14,7 @@ struct ClipsListView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !viewModel.diagnostics.isUsingSharedAppGroup {
+                if !viewModel.diagnostics.isSharedBetweenTargets {
                     appGroupWarningBanner
                 }
 

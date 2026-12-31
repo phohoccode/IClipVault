@@ -260,7 +260,18 @@ enum L10n {
 
     // MARK: - Diagnostics & Setup Guide
     static func diagnosticsSection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Chẩn đoán App Group" : "App Group Diagnostics"
+        lang == .vi ? "Chẩn đoán kho dùng chung" : "Shared Storage Diagnostics"
+    }
+
+    static func diagnosticsStatus(for mode: SharedStorageMode, _ lang: AppLanguage) -> String {
+        switch mode {
+        case .appGroup:
+            return lang == .vi ? "Đang chia sẻ tốt qua App Group" : "Shared via App Group"
+        case .sharedKeychain:
+            return lang == .vi ? "Đang chia sẻ tốt qua Shared Keychain (Apple ID miễn phí)" : "Shared via Shared Keychain (Free Apple ID)"
+        case .localFallback:
+            return lang == .vi ? "Chưa kết nối được kho dùng chung" : "Shared storage unavailable"
+        }
     }
 
     static func diagnosticsStatusOK(_ lang: AppLanguage) -> String {
@@ -268,13 +279,17 @@ enum L10n {
     }
 
     static func diagnosticsStatusFallback(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Chưa truy cập được App Group dùng chung" : "Shared App Group unavailable"
+        lang == .vi ? "Chưa kết nối được kho dùng chung" : "Shared storage unavailable"
     }
 
     static func diagnosticsFallbackExplain(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "App đang dùng thư mục cục bộ dự phòng nên bàn phím sẽ không thấy dữ liệu của app chính. Hãy kiểm tra lại bước ký App Group trong Sideloadly và bật Allow Full Access cho bàn phím."
-            : "The app fell back to local storage, so the keyboard cannot see clips saved in the main app. Verify App Group entitlements in Sideloadly and enable Allow Full Access for the keyboard."
+            ? "App đang dùng thư mục cục bộ dự phòng nên bàn phím sẽ không thấy dữ liệu của app chính. Hãy kiểm tra lại quyền ký trên Sideloadly và bật Allow Full Access cho bàn phím."
+            : "The app fell back to local storage, so the keyboard cannot see clips saved in the main app. Verify signing entitlements in Sideloadly and enable Allow Full Access for the keyboard."
+    }
+
+    static func diagnosticsActiveChannel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Kênh chia sẻ đang dùng" : "Active Shared Channel"
     }
 
     static func diagnosticsActiveGroup(_ lang: AppLanguage) -> String {
@@ -286,11 +301,11 @@ enum L10n {
     }
 
     static func diagnosticsProvisionedGroups(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Group trong Provisioning" : "Provisioned Groups"
+        lang == .vi ? "App Group / Keychain trong Profile" : "Profile App / Keychain Groups"
     }
 
     static func diagnosticsRecheck(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Kiểm tra lại App Group" : "Re-check App Group"
+        lang == .vi ? "Kiểm tra lại kết nối kho chung" : "Re-check Shared Storage"
     }
 
     static func openIOSSettings(_ lang: AppLanguage) -> String {

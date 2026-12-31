@@ -21,7 +21,7 @@ struct KeyboardRootView: View {
 
             if !viewModel.hasFullAccess {
                 fullAccessNotice
-            } else if !viewModel.diagnostics.isUsingSharedAppGroup {
+            } else if !viewModel.diagnostics.isSharedBetweenTargets {
                 appGroupNotice
             }
 
