@@ -21,6 +21,7 @@ final class ClipVaultStore: @unchecked Sendable {
 
     private static let keychainClipsAccount = "iclipvault.clips.v1"
     private static let keychainSettingsAccount = "iclipvault.settings.v1"
+    private static let keychainHeartbeatAccount = "iclipvault.keyboard.heartbeat.v1"
 
     private var clipsFileURL: URL {
         resolvedContainer.directoryURL.appendingPathComponent("clips.json")
@@ -28,6 +29,10 @@ final class ClipVaultStore: @unchecked Sendable {
 
     private var settingsFileURL: URL {
         resolvedContainer.directoryURL.appendingPathComponent("settings.json")
+    }
+
+    private var heartbeatFileURL: URL {
+        resolvedContainer.directoryURL.appendingPathComponent("keyboard_heartbeat.json")
     }
 
     init() {
@@ -47,6 +52,130 @@ final class ClipVaultStore: @unchecked Sendable {
         resolvedContainer = AppGroupResolver.resolve(fileManager: fileManager)
         migrateLocalFallbackToKeychainUnlocked()
         return resolvedContainer.diagnostics
+    }
+
+    // MARK: - Keyboard Heartbeat (Truthful Extension Status)
+
+    func recordKeyboardHeartbeat(hasFullAccess: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        let beat = KeyboardHeartbeat(
+            updatedAt: Date(),
+            hasFullAccess: hasFullAccess,
+            storageMode: resolvedContainer.diagnostics.storageMode.rawValue
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(beat) else { return }
+
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            SharedKeychainHelper.write(
+                data: data,
+                account: Self.keychainHeartbeatAccount,
+                accessGroup: kcGroup
+            )
+        }
+        coordinatedWrite(data, to: heartbeatFileURL)
+    }
+
+    func loadKeyboardHeartbeat() -> KeyboardHeartbeat? {
+        lock.lock()
+        defer { lock.unlock() }
+        let data: Data?
+        if resolvedContainer.diagnostics.storageMode == .sharedKeychain,
+           let kcGroup = resolvedContainer.keychainAccessGroup {
+            data = SharedKeychainHelper.read(account: Self.keychainHeartbeatAccount, accessGroup: kcGroup)
+                ?? coordinatedRead(from: heartbeatFileURL)
+        } else {
+            data = coordinatedRead(from: heartbeatFileURL)
+        }
+        guard let data else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(KeyboardHeartbeat.self, from: data)
+    }
+
+    // MARK: - Category Management
+
+    func setCategory(for clipID: UUID, category: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        var items = readItemsUnlocked()
+        guard let idx = items.firstIndex(where: { $0.id == clipID }) else { return }
+
+        if let category, !category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let normalized = category.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !items[idx].tags.contains(where: { $0.caseInsensitiveCompare(normalized) == .orderedSame }) {
+                items[idx].tags = [normalized] + items[idx].tags
+            } else {
+                // Make selected category primary
+                items[idx].tags.removeAll { $0.caseInsensitiveCompare(normalized) == .orderedSame }
+                items[idx].tags.insert(normalized, at: 0)
+            }
+        } else {
+            items[idx].tags = []
+        }
+
+        writeItemsUnlocked(items)
+    }
+
+    func renameCategory(from oldName: String, to newName: String, style: CategoryStyle? = nil) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        var settings = readSettingsUnlocked()
+        if let idx = settings.customTags.firstIndex(where: { $0.caseInsensitiveCompare(oldName) == .orderedSame }) {
+            let oldStyle = settings.style(for: oldName)
+            settings.customTags[idx] = trimmed
+            settings.customTags = ClipItem.normalizeTags(settings.customTags)
+            settings.categoryStyles.removeValue(forKey: oldName)
+            settings.categoryStyles[trimmed] = style ?? oldStyle
+            writeSettingsUnlocked(settings)
+        }
+
+        var items = readItemsUnlocked()
+        var changed = false
+        for idx in items.indices {
+            if items[idx].tags.contains(where: { $0.caseInsensitiveCompare(oldName) == .orderedSame }) {
+                items[idx].tags = ClipItem.normalizeTags(items[idx].tags.map {
+                    $0.caseInsensitiveCompare(oldName) == .orderedSame ? trimmed : $0
+                })
+                changed = true
+            }
+        }
+        if changed {
+            writeItemsUnlocked(items)
+        }
+    }
+
+    func deleteCategory(_ name: String, removeFromClips: Bool = true) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        var settings = readSettingsUnlocked()
+        settings.customTags.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
+        settings.categoryStyles.removeValue(forKey: name)
+        writeSettingsUnlocked(settings)
+
+        if removeFromClips {
+            var items = readItemsUnlocked()
+            var changed = false
+            for idx in items.indices {
+                let before = items[idx].tags.count
+                items[idx].tags.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
+                if items[idx].tags.count != before {
+                    changed = true
+                }
+            }
+            if changed {
+                writeItemsUnlocked(items)
+            }
+        }
     }
 
     // MARK: - Settings

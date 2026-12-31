@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 enum ClipKind: String, Codable, CaseIterable, Sendable {
     case text
@@ -38,6 +39,51 @@ enum AppLanguage: String, Codable, CaseIterable, Identifiable, Sendable {
         case .en: return "en_US"
         }
     }
+}
+
+enum AppAppearance: String, Codable, CaseIterable, Identifiable, Sendable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
+enum ClipTimeBucket: Int, CaseIterable, Identifiable, Sendable {
+    case today = 0
+    case yesterday = 1
+    case last7Days = 2
+    case earlier = 3
+
+    var id: Int { rawValue }
+
+    static func bucket(for date: Date, relativeTo now: Date = Date(), calendar: Calendar = .current) -> ClipTimeBucket {
+        if calendar.isDateInToday(date) {
+            return .today
+        }
+        if calendar.isDateInYesterday(date) {
+            return .yesterday
+        }
+        if let sevenDaysAgo = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: now)),
+           date >= sevenDaysAgo {
+            return .last7Days
+        }
+        return .earlier
+    }
+}
+
+struct KeyboardHeartbeat: Codable, Equatable, Sendable {
+    let updatedAt: Date
+    let hasFullAccess: Bool
+    let storageMode: String
 }
 
 struct ClipItem: Identifiable, Codable, Equatable, Hashable, Sendable {
@@ -100,6 +146,10 @@ struct ClipItem: Identifiable, Codable, Equatable, Hashable, Sendable {
         Self.normalizeTitle(title)
     }
 
+    var primaryCategory: String? {
+        tags.first
+    }
+
     var characterCount: Int {
         content.count
     }
@@ -148,10 +198,12 @@ struct ClipItem: Identifiable, Codable, Equatable, Hashable, Sendable {
 
 struct VaultSettings: Codable, Equatable, Sendable {
     var language: AppLanguage
+    var appearance: AppAppearance
     var maxUnpinnedItems: Int
     var autoDeleteDays: Int?
     var autoCaptureOnOpen: Bool
     var customTags: [String]
+    var categoryStyles: [String: CategoryStyle]
     var otpAutoDeleteMinutes: Int?
     var requireFaceID: Bool
 
@@ -162,28 +214,34 @@ struct VaultSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case language
+        case appearance
         case maxUnpinnedItems
         case autoDeleteDays
         case autoCaptureOnOpen
         case customTags
+        case categoryStyles
         case otpAutoDeleteMinutes
         case requireFaceID
     }
 
     init(
         language: AppLanguage = .vi,
+        appearance: AppAppearance = .system,
         maxUnpinnedItems: Int = 100,
         autoDeleteDays: Int? = 30,
         autoCaptureOnOpen: Bool = true,
         customTags: [String] = VaultSettings.defaultTags,
+        categoryStyles: [String: CategoryStyle] = [:],
         otpAutoDeleteMinutes: Int? = 10,
         requireFaceID: Bool = false
     ) {
         self.language = language
+        self.appearance = appearance
         self.maxUnpinnedItems = maxUnpinnedItems
         self.autoDeleteDays = autoDeleteDays
         self.autoCaptureOnOpen = autoCaptureOnOpen
         self.customTags = ClipItem.normalizeTags(customTags)
+        self.categoryStyles = categoryStyles
         self.otpAutoDeleteMinutes = otpAutoDeleteMinutes
         self.requireFaceID = requireFaceID
     }
@@ -191,17 +249,29 @@ struct VaultSettings: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .vi
+        appearance = try container.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
         maxUnpinnedItems = try container.decodeIfPresent(Int.self, forKey: .maxUnpinnedItems) ?? 100
         autoDeleteDays = try container.decodeIfPresent(Int.self, forKey: .autoDeleteDays)
         autoCaptureOnOpen = try container.decodeIfPresent(Bool.self, forKey: .autoCaptureOnOpen) ?? true
         let decodedTags = try container.decodeIfPresent([String].self, forKey: .customTags)
         customTags = ClipItem.normalizeTags(decodedTags ?? VaultSettings.defaultTags)
+        categoryStyles = try container.decodeIfPresent([String: CategoryStyle].self, forKey: .categoryStyles) ?? [:]
         if container.contains(.otpAutoDeleteMinutes) {
             otpAutoDeleteMinutes = try container.decodeIfPresent(Int.self, forKey: .otpAutoDeleteMinutes)
         } else {
             otpAutoDeleteMinutes = 10
         }
         requireFaceID = try container.decodeIfPresent(Bool.self, forKey: .requireFaceID) ?? false
+    }
+
+    func style(for categoryName: String) -> CategoryStyle {
+        if let exact = categoryStyles[categoryName] {
+            return exact
+        }
+        if let matched = categoryStyles.first(where: { $0.key.caseInsensitiveCompare(categoryName) == .orderedSame }) {
+            return matched.value
+        }
+        return CategoryStyle.defaultStyle(for: categoryName)
     }
 }
 

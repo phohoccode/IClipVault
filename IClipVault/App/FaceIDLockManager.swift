@@ -34,7 +34,6 @@ final class FaceIDLockManager: ObservableObject {
         let policy: LAPolicy = .deviceOwnerAuthentication
 
         guard context.canEvaluatePolicy(policy, error: &authError) else {
-            // If device has neither biometrics nor passcode configured, unlock gracefully.
             isLocked = false
             return
         }
@@ -49,9 +48,7 @@ final class FaceIDLockManager: ObservableObject {
                 await MainActor.run {
                     self.isAuthenticating = false
                     if success {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            self.isLocked = false
-                        }
+                        self.isLocked = false
                     }
                 }
             } catch {
@@ -71,51 +68,49 @@ struct LockScreenOverlayView: View {
 
     var body: some View {
         ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
+            ICVColors.groupedBackground
                 .ignoresSafeArea()
 
-            VStack(spacing: 18) {
+            VStack(spacing: ICVSpacing.lg) {
                 Image(systemName: "faceid")
-                    .font(.system(size: 52, weight: .light))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(22)
-                    .icvGlassRoundedRect(
-                        cornerRadius: 26,
-                        interactive: false,
-                        fallback: Color(uiColor: .secondarySystemGroupedBackground)
+                    .font(.system(size: 48, weight: .light))
+                    .foregroundStyle(ICVColors.accent)
+                    .frame(width: 80, height: 80)
+                    .background(
+                        ICVColors.primarySurface,
+                        in: RoundedRectangle(cornerRadius: ICVRadius.card, style: .continuous)
                     )
+                    .accessibilityHidden(true)
 
-                VStack(spacing: 6) {
+                VStack(spacing: ICVSpacing.xs) {
                     Text(L10n.lockScreenTitle(language))
-                        .font(.title2.weight(.bold))
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(ICVColors.primaryText)
+
                     Text(L10n.lockScreenSubtitle(language))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ICVColors.secondaryText)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
+                        .padding(.horizontal, ICVSpacing.xxl)
                 }
 
                 if let errorMessage, !errorMessage.isEmpty {
                     Text(errorMessage)
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(ICVColors.warning)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, ICVSpacing.xxl)
                 }
 
                 Button(action: onUnlock) {
                     Label(L10n.lockScreenUnlockButton(language), systemImage: "lock.open.fill")
-                        .font(.headline)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 12)
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 160, minHeight: ICVSpacing.minTouchTarget)
                 }
-                .icvGlassCapsule(
-                    interactive: true,
-                    fallback: Color.accentColor.opacity(0.16)
-                )
-                .padding(.top, 4)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
+            .padding(ICVSpacing.xl)
         }
     }
 }

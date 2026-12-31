@@ -8,28 +8,55 @@ struct SettingsView: View {
     @State private var exportDocument = ClipBackupDocument()
     @State private var isImporting = false
     @State private var showClearConfirm = false
-    @State private var newTagInput = ""
 
     private var lang: AppLanguage { viewModel.language }
+
+    private var appVersionText: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "4"
+        return "\(version) (\(build))"
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section(L10n.settingsGeneralSection(lang)) {
-                    Picker(
-                        L10n.settingsLanguage(lang),
-                        selection: Binding(
-                            get: { viewModel.settings.language },
-                            set: { newValue in
-                                viewModel.updateSettings { $0.language = newValue }
-                            }
-                        )
-                    ) {
-                        ForEach(AppLanguage.allCases) { option in
-                            Text(option.displayName).tag(option)
+                // 1. Keyboard
+                Section {
+                    LabeledContent(L10n.settingsKeyboardExtensionStatus(lang)) {
+                        HStack(spacing: 6) {
+                            Image(systemName: viewModel.diagnostics.isSharedBetweenTargets ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(viewModel.diagnostics.isSharedBetweenTargets ? .green : ICVColors.warning)
+                            Text(L10n.diagnosticsShortStatus(for: viewModel.diagnostics.storageMode, lang))
+                                .foregroundStyle(ICVColors.secondaryText)
                         }
                     }
 
+                    LabeledContent(L10n.settingsKeyboardFullAccessLabel(lang)) {
+                        Text(L10n.settingsKeyboardFullAccessValue(viewModel.keyboardHeartbeat, lang))
+                            .font(.subheadline)
+                            .foregroundStyle(ICVColors.secondaryText)
+                            .multilineTextAlignment(.trailing)
+                    }
+
+                    NavigationLink {
+                        SetupGuideView()
+                    } label: {
+                        Label(L10n.setupGuideTitle(lang), systemImage: "keyboard")
+                    }
+
+                    Button {
+                        viewModel.openSystemSettings()
+                    } label: {
+                        Label(L10n.openIOSSettings(lang), systemImage: "gear")
+                    }
+                } header: {
+                    Text(L10n.settingsKeyboardSection(lang))
+                } footer: {
+                    Text(L10n.settingsKeyboardFooter(lang))
+                }
+
+                // 2. Clipboard
+                Section {
                     Toggle(
                         L10n.settingsAutoCapture(lang),
                         isOn: Binding(
@@ -39,25 +66,7 @@ struct SettingsView: View {
                             }
                         )
                     )
-                }
 
-                Section {
-                    Toggle(
-                        L10n.settingsFaceIDToggle(lang),
-                        isOn: Binding(
-                            get: { viewModel.settings.requireFaceID },
-                            set: { newValue in
-                                viewModel.updateSettings { $0.requireFaceID = newValue }
-                            }
-                        )
-                    )
-                } header: {
-                    Text(L10n.settingsSecuritySection(lang))
-                } footer: {
-                    Text(L10n.settingsFaceIDFooter(lang))
-                }
-
-                Section {
                     Picker(
                         L10n.settingsMaxUnpinned(lang),
                         selection: Binding(
@@ -99,38 +108,7 @@ struct SettingsView: View {
                             Text(L10n.otpRetentionOption(mins, lang)).tag(mins ?? -1)
                         }
                     }
-                } header: {
-                    Text(L10n.settingsStorageSection(lang))
-                } footer: {
-                    Text(L10n.settingsPinnedNote(lang))
-                }
 
-                Section(L10n.settingsTagsSection(lang)) {
-                    ForEach(viewModel.settings.customTags, id: \.self) { tag in
-                        HStack {
-                            Text("#\(tag)")
-                            Spacer()
-                            Button(role: .destructive) {
-                                viewModel.removeCustomTag(tag)
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .foregroundStyle(.red)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    HStack {
-                        TextField(L10n.editorNewTagPlaceholder(lang), text: $newTagInput)
-                            .onSubmit { addTag() }
-                        Button(L10n.editorAddTag(lang)) {
-                            addTag()
-                        }
-                        .disabled(newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-
-                Section {
                     Button {
                         if let doc = viewModel.makeBackupDocument() {
                             exportDocument = doc
@@ -156,37 +134,93 @@ struct SettingsView: View {
                     }
                     .disabled(viewModel.unpinnedCount == 0)
                 } header: {
-                    Text(L10n.settingsBackupSection(lang))
+                    Text(L10n.settingsClipboardSection(lang))
                 } footer: {
-                    Text(L10n.settingsPrivacyNote(lang))
+                    Text(L10n.settingsPinnedNote(lang))
                 }
 
-                Section(L10n.diagnosticsSection(lang)) {
-                    HStack {
-                        Image(systemName: viewModel.diagnostics.isSharedBetweenTargets ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(viewModel.diagnostics.isSharedBetweenTargets ? .green : .orange)
-                        Text(L10n.diagnosticsStatus(for: viewModel.diagnostics.storageMode, lang))
-                            .font(.subheadline)
+                // 3. Appearance & Language
+                Section(L10n.settingsAppearanceSection(lang)) {
+                    Picker(
+                        L10n.settingsThemeLabel(lang),
+                        selection: Binding(
+                            get: { viewModel.settings.appearance },
+                            set: { newValue in
+                                viewModel.updateSettings { $0.appearance = newValue }
+                            }
+                        )
+                    ) {
+                        ForEach(AppAppearance.allCases) { option in
+                            Text(L10n.appearanceName(option, lang)).tag(option)
+                        }
                     }
 
-                    LabeledContent(L10n.diagnosticsActiveChannel(lang)) {
-                        Text(viewModel.diagnostics.activeSharedIdentifier ?? "—")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                    Picker(
+                        L10n.settingsLanguage(lang),
+                        selection: Binding(
+                            get: { viewModel.settings.language },
+                            set: { newValue in
+                                viewModel.updateSettings { $0.language = newValue }
+                            }
+                        )
+                    ) {
+                        ForEach(AppLanguage.allCases) { option in
+                            Text(option.displayName).tag(option)
+                        }
+                    }
+                }
+
+                // 4. Security
+                Section {
+                    Toggle(
+                        L10n.settingsFaceIDToggle(lang),
+                        isOn: Binding(
+                            get: { viewModel.settings.requireFaceID },
+                            set: { newValue in
+                                viewModel.updateSettings { $0.requireFaceID = newValue }
+                            }
+                        )
+                    )
+                } header: {
+                    Text(L10n.settingsSecuritySection(lang))
+                } footer: {
+                    Text(L10n.settingsFaceIDFooter(lang))
+                }
+
+                // 5. Shortcuts
+                Section {
+                    NavigationLink {
+                        SetupGuideView()
+                    } label: {
+                        Label(L10n.settingsShortcutsGuideTitle(lang), systemImage: "hand.tap")
+                    }
+                } header: {
+                    Text(L10n.settingsShortcutsSection(lang))
+                } footer: {
+                    Text(L10n.settingsShortcutsSummary(lang))
+                }
+
+                // 6. About
+                Section(L10n.settingsAboutSection(lang)) {
+                    LabeledContent(L10n.settingsVersionLabel(lang), value: appVersionText)
+
+                    LabeledContent(L10n.settingsPrivacyLabel(lang), value: L10n.settingsPrivacyValue(lang))
+
+                    if let repoURL = URL(string: "https://github.com/phohoccode/IClipVault") {
+                        Link(destination: repoURL) {
+                            Label(L10n.settingsGitHubLabel(lang), systemImage: "chevron.left.forwardslash.chevron.right")
+                        }
                     }
 
-                    LabeledContent(L10n.diagnosticsBundleID(lang)) {
-                        Text(viewModel.diagnostics.bundleIdentifier)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Button(L10n.diagnosticsRecheck(lang)) {
-                        viewModel.recheckAppGroup()
+                    NavigationLink {
+                        SetupGuideView()
+                    } label: {
+                        Label(L10n.setupGuideTitle(lang), systemImage: "book")
                     }
                 }
             }
             .navigationTitle(L10n.tabSettings(lang))
+            .navigationBarTitleDisplayMode(.large)
             .fileExporter(
                 isPresented: $isExporting,
                 document: exportDocument,
@@ -206,7 +240,7 @@ struct SettingsView: View {
                         viewModel.importBackup(from: first)
                     }
                 case .failure(let error):
-                    viewModel.showToast("\(L10n.toastErrorPrefix(lang))\(error.localizedDescription)")
+                    viewModel.showFeedback("\(L10n.toastErrorPrefix(lang))\(error.localizedDescription)")
                 }
             }
             .confirmationDialog(
@@ -222,13 +256,6 @@ struct SettingsView: View {
                 Text(L10n.settingsClearUnpinnedConfirmMessage(lang))
             }
         }
-    }
-
-    private func addTag() {
-        let trimmed = newTagInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        viewModel.addCustomTag(trimmed)
-        newTagInput = ""
     }
 
     private func defaultBackupFilename() -> String {

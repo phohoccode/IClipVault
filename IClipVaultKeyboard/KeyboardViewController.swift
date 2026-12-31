@@ -5,6 +5,7 @@ final class KeyboardViewController: UIInputViewController {
     private let viewModel = KeyboardViewModel()
     private var hostingController: UIHostingController<KeyboardRootView>?
     private var heightConstraint: NSLayoutConstraint?
+    private var isSearchExpanded: Bool = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -33,6 +34,11 @@ final class KeyboardViewController: UIInputViewController {
                     action: #selector(UIInputViewController.handleInputModeList(from:with:)),
                     for: .allTouchEvents
                 )
+            },
+            onSearchModeChanged: { [weak self] searching in
+                guard let self else { return }
+                self.isSearchExpanded = searching
+                self.updateKeyboardHeight()
             }
         )
 
@@ -60,7 +66,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateKeyboardHeight()
-        viewModel.refresh(
+        viewModel.refreshAsync(
             hasFullAccess: hasFullAccess,
             needsInputModeSwitchKey: needsInputModeSwitchKey
         )
@@ -80,6 +86,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func preferredKeyboardHeight() -> CGFloat {
         let isLandscape = traitCollection.verticalSizeClass == .compact
-        return isLandscape ? 228 : 308
+        if isSearchExpanded {
+            return isLandscape ? 252 : 340
+        }
+        return isLandscape ? 216 : 292
     }
 }

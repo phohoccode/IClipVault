@@ -25,6 +25,7 @@ struct IClipVaultApp: App {
                     .transition(.opacity)
                 }
             }
+            .preferredColorScheme(viewModel.settings.appearance.colorScheme)
             .onAppear {
                 lockManager.syncInitialLockState(requireFaceID: viewModel.settings.requireFaceID)
                 if lockManager.isLocked {

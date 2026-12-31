@@ -1,22 +1,41 @@
 import Foundation
 
 enum L10n {
-    // MARK: - Tabs
+    // Cached formatters to avoid per-row heap allocations while scrolling
+    private static let viRelativeFormatter: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.unitsStyle = .abbreviated
+        return f
+    }()
+
+    private static let enRelativeFormatter: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.unitsStyle = .abbreviated
+        return f
+    }()
+
+    // MARK: - Navigation Tabs
     static func tabVault(_ lang: AppLanguage) -> String {
         lang == .vi ? "Kho lưu" : "Vault"
+    }
+
+    static func tabCategories(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Danh mục" : "Categories"
     }
 
     static func tabSettings(_ lang: AppLanguage) -> String {
         lang == .vi ? "Cài đặt" : "Settings"
     }
 
-    static func tabGuide(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Hướng dẫn" : "Setup"
+    static func setupGuideTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Hướng dẫn thiết lập" : "Setup Guide"
     }
 
     // MARK: - Filters & Sections
     static func filterAll(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tất cả" : "All"
+        lang == .vi ? "Gần đây" : "Recent"
     }
 
     static func filterPinned(_ lang: AppLanguage) -> String {
@@ -35,21 +54,34 @@ enum L10n {
         lang == .vi ? "Đã ghim" : "Pinned"
     }
 
-    static func sectionRecent(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Gần đây" : "Recent"
+    static func timeBucketTitle(_ bucket: ClipTimeBucket, _ lang: AppLanguage) -> String {
+        switch bucket {
+        case .today: return lang == .vi ? "Hôm nay" : "Today"
+        case .yesterday: return lang == .vi ? "Hôm qua" : "Yesterday"
+        case .last7Days: return lang == .vi ? "7 ngày qua" : "Previous 7 Days"
+        case .earlier: return lang == .vi ? "Trước đó" : "Earlier"
+        }
+    }
+
+    static func allCategories(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tất cả danh mục" : "All Categories"
+    }
+
+    static func categoryFilterLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Danh mục" : "Category"
+    }
+
+    static func uncategorized(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Không danh mục" : "Uncategorized"
     }
 
     // MARK: - Vault Actions & States
     static func searchPlaceholder(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tìm kiếm nội dung..." : "Search clips..."
+        lang == .vi ? "Tìm kiếm nội dung" : "Search clips"
     }
 
-    static func saveClipboardButton(_ lang: AppLanguage) -> String {
-        lang == .vi ? "+ Lưu" : "+ Save"
-    }
-
-    static func captureClipboard(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Lưu Clipboard" : "Save Clipboard"
+    static func saveFromClipboard(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Lưu từ clipboard" : "Save from Clipboard"
     }
 
     static func addManualClip(_ lang: AppLanguage) -> String {
@@ -76,6 +108,14 @@ enum L10n {
         lang == .vi ? "Bỏ ghim" : "Unpin"
     }
 
+    static func moveToCategoryAction(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Chuyển danh mục" : "Move to Category"
+    }
+
+    static func removeCategoryAction(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Bỏ danh mục" : "Remove Category"
+    }
+
     static func editAction(_ lang: AppLanguage) -> String {
         lang == .vi ? "Sửa" : "Edit"
     }
@@ -92,22 +132,86 @@ enum L10n {
         lang == .vi ? "Hủy" : "Cancel"
     }
 
+    static func doneAction(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Xong" : "Done"
+    }
+
+    static func moreOptions(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tùy chọn khác" : "More Options"
+    }
+
+    static func refreshAction(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Làm mới" : "Refresh"
+    }
+
     static func emptyVaultTitle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Kho clipboard đang trống" : "Your vault is empty"
+        lang == .vi ? "Chưa có nội dung" : "No Clips Yet"
     }
 
     static func emptyVaultSubtitle(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Sao chép bất kỳ văn bản nào rồi mở lại IClipVault, bấm + Lưu trên bàn phím, hoặc chạy Shortcut để lưu."
-            : "Copy any text and return to IClipVault, tap + Save on the keyboard, or run the Shortcut to store it."
+            ? "Lưu văn bản đã sao chép để sử dụng lại bất cứ lúc nào."
+            : "Save copied text to reuse it anytime across your apps."
     }
 
     static func emptySearchTitle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Không tìm thấy mục phù hợp" : "No matching clips"
+        lang == .vi ? "Không tìm thấy kết quả" : "No Results"
     }
 
     static func emptySearchSubtitle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Thử đổi từ khóa tìm kiếm hoặc bộ lọc." : "Try a different keyword or filter."
+        lang == .vi ? "Thử từ khóa hoặc bộ lọc khác." : "Try another keyword or filter."
+    }
+
+    // MARK: - Categories Screen
+    static func newCategoryTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Danh mục mới" : "New Category"
+    }
+
+    static func editCategoryTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Sửa danh mục" : "Edit Category"
+    }
+
+    static func categoryNameLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tên danh mục" : "Category Name"
+    }
+
+    static func categoryNamePlaceholder(_ lang: AppLanguage) -> String {
+        lang == .vi ? "VD: STK, Địa chỉ, Công việc..." : "e.g. Banking, Address, Work..."
+    }
+
+    static func categoryIconLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Biểu tượng" : "Icon"
+    }
+
+    static func categoryColorLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Màu nhận diện" : "Color"
+    }
+
+    static func categoryDeleteConfirmTitle(_ name: String, _ lang: AppLanguage) -> String {
+        lang == .vi ? "Xóa danh mục \"\(name)\"?" : "Delete \"\(name)\"?"
+    }
+
+    static func categoryDeleteConfirmMessage(_ lang: AppLanguage) -> String {
+        lang == .vi
+            ? "Các mục clipboard bên trong vẫn được giữ lại, chỉ gỡ nhãn danh mục này."
+            : "Clips inside will be kept; only this category label will be removed."
+    }
+
+    static func categoryEmptyTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Chưa có danh mục" : "No Categories"
+    }
+
+    static func categoryEmptySubtitle(_ lang: AppLanguage) -> String {
+        lang == .vi
+            ? "Tạo danh mục để nhóm số tài khoản, địa chỉ hoặc câu mẫu hay dùng."
+            : "Create categories to organize accounts, addresses, or snippets."
+    }
+
+    static func categoryItemCount(_ count: Int, _ lang: AppLanguage) -> String {
+        if lang == .vi {
+            return "\(count) mục"
+        }
+        return count == 1 ? "1 clip" : "\(count) clips"
     }
 
     // MARK: - Badges & Metadata
@@ -121,10 +225,8 @@ enum L10n {
 
     static func sensitiveBadge(_ kind: SensitiveKind, _ lang: AppLanguage) -> String {
         switch kind {
-        case .otp:
-            return lang == .vi ? "Cảnh báo OTP" : "OTP Warning"
-        case .cardNumber:
-            return lang == .vi ? "Cảnh báo Số thẻ" : "Card Warning"
+        case .otp: return lang == .vi ? "OTP" : "OTP"
+        case .cardNumber: return lang == .vi ? "Số thẻ" : "Card"
         }
     }
 
@@ -132,39 +234,57 @@ enum L10n {
         lang == .vi ? "\(count) ký tự" : "\(count) chars"
     }
 
-    // MARK: - Toasts
+    // MARK: - Feedback
     static func toastCopied(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Đã sao chép vào Clipboard" : "Copied to Clipboard"
+        lang == .vi ? "Đã sao chép" : "Copied"
     }
 
     static func toastSavedNew(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Đã lưu mục mới từ Clipboard" : "Saved new clip"
+        lang == .vi ? "Đã lưu vào kho" : "Saved to Vault"
     }
 
     static func toastMovedToTop(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Mục đã có — đẩy lên đầu" : "Already saved — moved to top"
+        lang == .vi ? "Đã có — đẩy lên đầu" : "Moved to top"
     }
 
     static func toastClipboardEmpty(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Clipboard hiện không có văn bản" : "No text found in Clipboard"
+        lang == .vi ? "Clipboard trống" : "Clipboard is empty"
     }
 
     static func toastInserted(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Đã dán" : "Inserted"
+        lang == .vi ? "Đã chèn" : "Inserted"
+    }
+
+    static func toastPinned(_ isPinned: Bool, _ lang: AppLanguage) -> String {
+        if isPinned {
+            return lang == .vi ? "Đã ghim" : "Pinned"
+        }
+        return lang == .vi ? "Đã bỏ ghim" : "Unpinned"
+    }
+
+    static func toastDeleted(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Đã xóa" : "Deleted"
+    }
+
+    static func toastMovedCategory(_ name: String?, _ lang: AppLanguage) -> String {
+        if let name {
+            return lang == .vi ? "Đã chuyển sang \(name)" : "Moved to \(name)"
+        }
+        return lang == .vi ? "Đã bỏ danh mục" : "Category removed"
     }
 
     static func toastClearedUnpinned(_ count: Int, _ lang: AppLanguage) -> String {
-        lang == .vi ? "Đã xóa \(count) mục chưa ghim" : "Removed \(count) unpinned clips"
+        lang == .vi ? "Đã xóa \(count) mục chưa ghim" : "Cleared \(count) unpinned clips"
     }
 
     static func toastExportSuccess(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Đã xuất file sao lưu JSON" : "Backup JSON exported"
+        lang == .vi ? "Đã xuất sao lưu JSON" : "Exported JSON backup"
     }
 
     static func toastImportResult(_ summary: ImportSummary, _ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Đã nhập: +\(summary.addedCount) mới, \(summary.updatedCount) cập nhật"
-            : "Imported: +\(summary.addedCount) new, \(summary.updatedCount) updated"
+            ? "Đã nhập +\(summary.addedCount) mới, \(summary.updatedCount) cập nhật"
+            : "Imported +\(summary.addedCount) new, \(summary.updatedCount) updated"
     }
 
     static func toastErrorPrefix(_ lang: AppLanguage) -> String {
@@ -173,19 +293,19 @@ enum L10n {
 
     // MARK: - Editor
     static func editorTitleLabel(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tên gợi nhớ (tùy chọn)" : "Label / Title (optional)"
+        lang == .vi ? "Tên gợi nhớ (tùy chọn)" : "Title (optional)"
     }
 
     static func editorTitlePlaceholder(_ lang: AppLanguage) -> String {
-        lang == .vi ? "VD: STK VCB, Địa chỉ nhà, Email..." : "e.g. Bank Account, Home Address..."
+        lang == .vi ? "VD: STK Vietcombank, Địa chỉ nhà..." : "e.g. Bank Account, Home Address..."
     }
 
     static func editorTagsSection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Nhóm / Tag" : "Groups / Tags"
+        lang == .vi ? "Danh mục" : "Categories"
     }
 
     static func editorNewTagPlaceholder(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tạo tag mới..." : "Create new tag..."
+        lang == .vi ? "Tạo danh mục mới" : "New category"
     }
 
     static func editorAddTag(_ lang: AppLanguage) -> String {
@@ -200,85 +320,41 @@ enum L10n {
         lang == .vi ? "Ghim lên đầu" : "Pin to top"
     }
 
-    static func editorPasteButton(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Dán từ Clipboard" : "Paste from Clipboard"
+    // MARK: - Settings Sections (Apple Settings Style)
+    static func settingsKeyboardSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Bàn phím" : "Keyboard"
     }
 
-    // MARK: - Settings
-    static func settingsGeneralSection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Chung" : "General"
+    static func settingsKeyboardExtensionStatus(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Kho chia sẻ" : "Shared Vault"
     }
 
-    static func settingsLanguage(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Ngôn ngữ / Language" : "Language / Ngôn ngữ"
+    static func settingsKeyboardFullAccessLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Quyền truy cập đầy đủ" : "Full Access"
+    }
+
+    static func settingsKeyboardFullAccessValue(_ heartbeat: KeyboardHeartbeat?, _ lang: AppLanguage) -> String {
+        guard let heartbeat else {
+            return lang == .vi ? "Chưa ghi nhận (mở bàn phím để kiểm tra)" : "Not yet observed (open keyboard)"
+        }
+        let state = heartbeat.hasFullAccess
+            ? (lang == .vi ? "Đã bật" : "Enabled")
+            : (lang == .vi ? "Chưa bật" : "Disabled")
+        return "\(state) · \(relativeTime(from: heartbeat.updatedAt, language: lang))"
+    }
+
+    static func settingsKeyboardFooter(_ lang: AppLanguage) -> String {
+        lang == .vi
+            ? "iOS không cho app chính đọc trực tiếp trạng thái Full Access; giá trị trên được cập nhật tự động mỗi khi bạn mở bàn phím IClipVault."
+            : "iOS does not let the main app read Full Access directly; this updates automatically whenever you open the IClipVault keyboard."
+    }
+
+    static func settingsClipboardSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Clipboard" : "Clipboard"
     }
 
     static func settingsAutoCapture(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tự lưu clipboard khi mở app" : "Auto-capture clipboard on open"
-    }
-
-    static func settingsSecuritySection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Bảo mật" : "Security"
-    }
-
-    static func settingsFaceIDToggle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Khóa app chính bằng Face ID" : "Lock main app with Face ID"
-    }
-
-    static func settingsFaceIDFooter(_ lang: AppLanguage) -> String {
-        lang == .vi
-            ? "Yêu cầu Face ID hoặc mật mã máy khi mở app IClipVault. Bàn phím IClipVault vẫn dán nhanh bình thường."
-            : "Require Face ID or device passcode when opening IClipVault. The keyboard remains available for quick pasting."
-    }
-
-    static func lockScreenTitle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "IClipVault đang khóa" : "IClipVault is Locked"
-    }
-
-    static func lockScreenSubtitle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Xác thực bằng Face ID hoặc mật mã để xem kho clipboard." : "Authenticate with Face ID or passcode to access your clips."
-    }
-
-    static func lockScreenUnlockButton(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Mở khóa bằng Face ID" : "Unlock with Face ID"
-    }
-
-    static func faceIDReason(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Mở khóa kho clipboard IClipVault" : "Unlock your IClipVault clipboard"
-    }
-
-    static func settingsTagsSection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Quản lý Nhóm / Tag" : "Manage Groups / Tags"
-    }
-
-    static func settingsOTPAutoDelete(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tự xóa mã OTP chưa ghim sau" : "Auto-delete unpinned OTP after"
-    }
-
-    static func otpRetentionOption(_ minutes: Int?, _ lang: AppLanguage) -> String {
-        guard let minutes else {
-            return lang == .vi ? "Tắt" : "Off"
-        }
-        return lang == .vi ? "\(minutes) phút" : "\(minutes) min"
-    }
-
-    static func allTagsFilter(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Tất cả tag" : "All tags"
-    }
-
-    static func toastPinned(_ isPinned: Bool, _ lang: AppLanguage) -> String {
-        if isPinned {
-            return lang == .vi ? "Đã ghim mục" : "Pinned clip"
-        }
-        return lang == .vi ? "Đã bỏ ghim" : "Unpinned clip"
-    }
-
-    static func toastDeleted(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Đã xóa mục" : "Deleted clip"
-    }
-
-    static func settingsStorageSection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Lưu trữ & Tự dọn" : "Storage & Cleanup"
+        lang == .vi ? "Tự lưu khi mở app" : "Auto-capture on open"
     }
 
     static func settingsMaxUnpinned(_ lang: AppLanguage) -> String {
@@ -289,11 +365,22 @@ enum L10n {
         lang == .vi ? "Tự xóa mục chưa ghim sau" : "Auto-delete unpinned after"
     }
 
+    static func settingsOTPAutoDelete(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tự xóa mã OTP chưa ghim sau" : "Auto-delete unpinned OTP after"
+    }
+
     static func retentionOption(_ days: Int?, _ lang: AppLanguage) -> String {
         guard let days else {
             return lang == .vi ? "Không tự xóa" : "Never"
         }
         return lang == .vi ? "\(days) ngày" : "\(days) days"
+    }
+
+    static func otpRetentionOption(_ minutes: Int?, _ lang: AppLanguage) -> String {
+        guard let minutes else {
+            return lang == .vi ? "Tắt" : "Off"
+        }
+        return lang == .vi ? "\(minutes) phút" : "\(minutes) min"
     }
 
     static func maxItemsOption(_ limit: Int, _ lang: AppLanguage) -> String {
@@ -302,12 +389,8 @@ enum L10n {
 
     static func settingsPinnedNote(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Các mục đã ghim luôn được giữ lại và không bị ảnh hưởng bởi giới hạn hay tự động xóa."
-            : "Pinned clips are always preserved and never removed by limits or auto-cleanup."
-    }
-
-    static func settingsBackupSection(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Sao lưu & Dữ liệu cục bộ" : "Backup & Local Data"
+            ? "Các mục đã ghim luôn được giữ lại. Dữ liệu lưu 100% cục bộ trên iPhone."
+            : "Pinned clips are always kept. All data stays 100% local on your iPhone."
     }
 
     static func settingsExportJSON(_ lang: AppLanguage) -> String {
@@ -315,11 +398,11 @@ enum L10n {
     }
 
     static func settingsImportJSON(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Nhập từ file sao lưu (.json)" : "Import Backup (.json)"
+        lang == .vi ? "Nhập sao lưu (.json)" : "Import Backup (.json)"
     }
 
     static func settingsClearUnpinned(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Xóa tất cả mục chưa ghim" : "Clear All Unpinned"
+        lang == .vi ? "Xóa mục chưa ghim" : "Clear Unpinned Clips"
     }
 
     static func settingsClearUnpinnedConfirmTitle(_ lang: AppLanguage) -> String {
@@ -332,10 +415,88 @@ enum L10n {
             : "Pinned clips will be kept. This action cannot be undone."
     }
 
-    static func settingsPrivacyNote(_ lang: AppLanguage) -> String {
+    static func settingsAppearanceSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Giao diện" : "Appearance"
+    }
+
+    static func settingsThemeLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Chế độ hiển thị" : "Theme"
+    }
+
+    static func appearanceName(_ appearance: AppAppearance, _ lang: AppLanguage) -> String {
+        switch appearance {
+        case .system: return lang == .vi ? "Hệ thống" : "System"
+        case .light: return lang == .vi ? "Sáng" : "Light"
+        case .dark: return lang == .vi ? "Tối" : "Dark"
+        }
+    }
+
+    static func settingsLanguage(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Ngôn ngữ" : "Language"
+    }
+
+    static func settingsSecuritySection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Bảo mật" : "Security"
+    }
+
+    static func settingsFaceIDToggle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Khóa app bằng Face ID" : "Lock App with Face ID"
+    }
+
+    static func settingsFaceIDFooter(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "100% dữ liệu được lưu cục bộ trên iPhone, không gửi lên máy chủ hay internet."
-            : "100% of your data stays locally on your iPhone and is never sent over the internet."
+            ? "Yêu cầu Face ID hoặc mật mã máy khi mở IClipVault. Bàn phím vẫn dán nhanh bình thường."
+            : "Require Face ID or passcode when opening IClipVault. The keyboard remains ready for quick pasting."
+    }
+
+    static func lockScreenTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "IClipVault đang khóa" : "IClipVault is Locked"
+    }
+
+    static func lockScreenSubtitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Xác thực bằng Face ID hoặc mật mã để tiếp tục." : "Authenticate with Face ID or passcode to continue."
+    }
+
+    static func lockScreenUnlockButton(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Mở khóa" : "Unlock"
+    }
+
+    static func faceIDReason(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Mở khóa kho clipboard IClipVault" : "Unlock your IClipVault clipboard"
+    }
+
+    static func settingsShortcutsSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Phím tắt (Shortcuts)" : "Shortcuts"
+    }
+
+    static func settingsShortcutsGuideTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Hướng dẫn Shortcuts & Chạm mặt lưng" : "Shortcuts & Back Tap Guide"
+    }
+
+    static func settingsShortcutsSummary(_ lang: AppLanguage) -> String {
+        lang == .vi
+            ? "Gán tác vụ \"Lưu Clipboard vào IClipVault\" vào Chạm mặt sau (Back Tap) hoặc Trung tâm điều khiển để lưu nhanh không cần mở app."
+            : "Bind \"Save Clipboard to IClipVault\" to Back Tap or Control Center to capture clips without opening the app."
+    }
+
+    static func settingsAboutSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Thông tin" : "About"
+    }
+
+    static func settingsVersionLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Phiên bản" : "Version"
+    }
+
+    static func settingsGitHubLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Mã nguồn GitHub" : "GitHub Repository"
+    }
+
+    static func settingsPrivacyLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Quyền riêng tư" : "Privacy"
+    }
+
+    static func settingsPrivacyValue(_ lang: AppLanguage) -> String {
+        lang == .vi ? "100% cục bộ" : "100% Local"
     }
 
     // MARK: - Diagnostics & Setup Guide
@@ -346,46 +507,42 @@ enum L10n {
     static func diagnosticsStatus(for mode: SharedStorageMode, _ lang: AppLanguage) -> String {
         switch mode {
         case .appGroup:
-            return lang == .vi ? "Đang chia sẻ tốt qua App Group" : "Shared via App Group"
+            return lang == .vi ? "Đang chia sẻ qua App Group" : "Shared via App Group"
         case .sharedKeychain:
-            return lang == .vi ? "Đang chia sẻ tốt qua Shared Keychain (Apple ID miễn phí)" : "Shared via Shared Keychain (Free Apple ID)"
+            return lang == .vi ? "Đang chia sẻ qua Shared Keychain" : "Shared via Shared Keychain"
         case .localFallback:
-            return lang == .vi ? "Chưa kết nối được kho dùng chung" : "Shared storage unavailable"
+            return lang == .vi ? "Chưa kết nối kho dùng chung" : "Shared storage unavailable"
         }
     }
 
-    static func diagnosticsStatusOK(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Đang chia sẻ tốt giữa App & Bàn phím" : "Shared between App & Keyboard"
-    }
-
-    static func diagnosticsStatusFallback(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Chưa kết nối được kho dùng chung" : "Shared storage unavailable"
+    static func diagnosticsShortStatus(for mode: SharedStorageMode, _ lang: AppLanguage) -> String {
+        switch mode {
+        case .appGroup: return "App Group"
+        case .sharedKeychain: return "Shared Keychain"
+        case .localFallback: return lang == .vi ? "Cục bộ" : "Local Only"
+        }
     }
 
     static func diagnosticsFallbackExplain(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "App đang dùng thư mục cục bộ dự phòng nên bàn phím sẽ không thấy dữ liệu của app chính. Hãy kiểm tra lại quyền ký trên Sideloadly và bật Allow Full Access cho bàn phím."
-            : "The app fell back to local storage, so the keyboard cannot see clips saved in the main app. Verify signing entitlements in Sideloadly and enable Allow Full Access for the keyboard."
+            ? "App đang lưu cục bộ nên bàn phím chưa thể đọc cùng kho dữ liệu. Kiểm tra lại bước ký trên Sideloadly và bật Quyền truy cập đầy đủ."
+            : "The app is using local fallback storage, so the keyboard cannot share clips yet. Check Sideloadly signing and enable Full Access."
     }
 
     static func diagnosticsActiveChannel(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Kênh chia sẻ đang dùng" : "Active Shared Channel"
-    }
-
-    static func diagnosticsActiveGroup(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Group ID đang dùng" : "Active Group ID"
+        lang == .vi ? "Kênh đang dùng" : "Active Channel"
     }
 
     static func diagnosticsBundleID(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Bundle ID hiện tại" : "Current Bundle ID"
+        lang == .vi ? "Bundle ID" : "Bundle ID"
     }
 
     static func diagnosticsProvisionedGroups(_ lang: AppLanguage) -> String {
-        lang == .vi ? "App Group / Keychain trong Profile" : "Profile App / Keychain Groups"
+        lang == .vi ? "Entitlements trong Profile" : "Profile Entitlements"
     }
 
     static func diagnosticsRecheck(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Kiểm tra lại kết nối kho chung" : "Re-check Shared Storage"
+        lang == .vi ? "Kiểm tra lại kết nối" : "Re-check Connection"
     }
 
     static func openIOSSettings(_ lang: AppLanguage) -> String {
@@ -394,18 +551,18 @@ enum L10n {
 
     static func guideHeaderSubtitle(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Hoàn tất 3 bước nhanh bên dưới để dán mượt và không bị hỏi quyền liên tục trên iOS."
-            : "Complete these 3 quick steps for fast pasting and minimal permission prompts on iOS."
+            ? "Thiết lập một lần để dán nhanh từ mọi ứng dụng."
+            : "One-time setup for fast pasting across your apps."
     }
 
     static func guideStep1Title(_ lang: AppLanguage) -> String {
-        lang == .vi ? "1. Bật bàn phím IClipVault & Quyền đầy đủ" : "1. Enable IClipVault Keyboard & Full Access"
+        lang == .vi ? "1. Bật bàn phím IClipVault & Full Access" : "1. Enable IClipVault Keyboard & Full Access"
     }
 
     static func guideStep1Body(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Cài đặt → Cài đặt chung → Bàn phím → Bàn phím → Thêm bàn phím mới → IClipVault → chạm vào IClipVault và bật \"Cho phép quyền truy cập đầy đủ\" (Allow Full Access) để đọc Clipboard & kho chung."
-            : "Settings → General → Keyboard → Keyboards → Add New Keyboard → IClipVault → tap IClipVault and turn on \"Allow Full Access\" so it can read the Clipboard and shared vault."
+            ? "Cài đặt → Cài đặt chung → Bàn phím → Bàn phím → Thêm bàn phím mới → IClipVault → bật \"Cho phép quyền truy cập đầy đủ\"."
+            : "Settings → General → Keyboard → Keyboards → Add New Keyboard → IClipVault → enable \"Allow Full Access\"."
     }
 
     static func guideStep2Title(_ lang: AppLanguage) -> String {
@@ -414,28 +571,28 @@ enum L10n {
 
     static func guideStep2Body(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Cài đặt → Ứng dụng → IClipVault → Dán từ ứng dụng khác → chọn \"Cho phép\" để app tự bắt clipboard mà không hiện popup xác nhận mỗi lần mở."
-            : "Settings → Apps → IClipVault → Paste from Other Apps → select \"Allow\" so IClipVault captures clipboard items without showing a prompt every time."
+            ? "Cài đặt → Ứng dụng → IClipVault → Dán từ ứng dụng khác → chọn \"Cho phép\" để giảm hộp thoại xác nhận khi mở app."
+            : "Settings → Apps → IClipVault → Paste from Other Apps → select \"Allow\" to reduce prompts when opening the app."
     }
 
     static func guideStep3Title(_ lang: AppLanguage) -> String {
-        lang == .vi ? "3. Gán Shortcut vào Chạm mặt lưng (Back Tap)" : "3. Bind Shortcut to Back Tap"
+        lang == .vi ? "3. Gán Shortcut vào Chạm mặt sau" : "3. Bind Shortcut to Back Tap"
     }
 
     static func guideStep3Body(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Mở app Phím tắt (Shortcuts) → tạo phím tắt mới dùng tác vụ \"Lưu Clipboard vào IClipVault\" (hoặc kết hợp Lấy Bảng nhớ tạm → Lưu Clipboard vào IClipVault). Sau đó vào Cài đặt → Trợ năng → Cảm ứng → Chạm vào mặt sau → chọn phím tắt vừa tạo."
-            : "Open Apple Shortcuts → create a shortcut with \"Save Clipboard to IClipVault\" (or chain Get Clipboard → Save Clipboard to IClipVault). Then go to Settings → Accessibility → Touch → Back Tap → assign your shortcut."
+            ? "Mở Phím tắt → tạo phím tắt với tác vụ \"Lưu Clipboard vào IClipVault\" → vào Cài đặt → Trợ năng → Cảm ứng → Chạm vào mặt sau và chọn phím tắt."
+            : "Open Shortcuts → create a shortcut with \"Save Clipboard to IClipVault\" → go to Settings → Accessibility → Touch → Back Tap and select it."
     }
 
     static func guideSideloadNoteTitle(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Lưu ý gia hạn Sideloadly (7 ngày)" : "Sideloadly 7-Day Renewal Tip"
+        lang == .vi ? "Gia hạn 7 ngày trên Apple ID miễn phí" : "7-Day Free Apple ID Renewal"
     }
 
     static func guideSideloadNoteBody(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Với Apple ID miễn phí, cứ mỗi 7 ngày chỉ cần cắm cáp ký đè lại file .ipa bằng đúng Apple ID và Bundle ID cũ — toàn bộ lịch sử và mục đã ghim sẽ được giữ nguyên."
-            : "With a free Apple ID, re-sign the .ipa every 7 days using the same Apple ID and Bundle ID — all clips and pinned items remain intact."
+            ? "Ký đè lại bằng đúng Apple ID cũ và giữ nguyên \"Use automatic bundle ID\" trong Sideloadly — dữ liệu trong Shared Keychain vẫn giữ nguyên."
+            : "Re-sign with the same Apple ID and keep \"Use automatic bundle ID\" checked in Sideloadly — your Shared Keychain data stays intact."
     }
 
     // MARK: - Keyboard Specific
@@ -445,33 +602,55 @@ enum L10n {
 
     static func keyboardNoFullAccessBody(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Vào Cài đặt → Bàn phím → IClipVault → bật \"Cho phép quyền truy cập đầy đủ\" để đọc kho chung và dùng nút + Lưu."
-            : "Go to Settings → Keyboard → IClipVault → turn on \"Allow Full Access\" to access your shared vault and + Save."
+            ? "Cài đặt → Bàn phím → IClipVault → bật \"Cho phép quyền truy cập đầy đủ\"."
+            : "Settings → Keyboard → IClipVault → enable \"Allow Full Access\"."
     }
 
-    static func keyboardNoAppGroupBanner(_ lang: AppLanguage) -> String {
+    static func keyboardNoSharedBanner(_ lang: AppLanguage) -> String {
         lang == .vi
-            ? "Chưa kết nối kho chung App Group (chỉ thấy mục lưu từ bàn phím)."
-            : "Shared App Group unavailable (showing keyboard-local clips only)."
+            ? "Chưa kết nối kho chung — chỉ hiện mục lưu tại bàn phím."
+            : "Shared vault unavailable — showing keyboard-local clips only."
     }
 
-    static func keyboardEmpty(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Chưa có mục nào. Copy rồi bấm + Lưu." : "No clips yet. Copy text and tap + Save."
+    static func keyboardEmptyTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Chưa có nội dung" : "No Clips Yet"
+    }
+
+    static func keyboardEmptyHint(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Chạm nút Dán ở thanh trên để lưu từ clipboard." : "Tap Paste above to save from clipboard."
+    }
+
+    static func keyboardSearchPlaceholder(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Lọc nhanh..." : "Quick filter..."
+    }
+
+    static func keyboardShowMore(_ remaining: Int, _ lang: AppLanguage) -> String {
+        lang == .vi ? "Xem thêm \(remaining) mục" : "Show \(remaining) more"
     }
 
     static func keyboardSpace(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Dấu cách" : "Space"
+        lang == .vi ? "dấu cách" : "space"
     }
 
     static func keyboardReturn(_ lang: AppLanguage) -> String {
-        lang == .vi ? "Xuống dòng" : "Return"
+        lang == .vi ? "xuống dòng" : "return"
+    }
+
+    static func keyboardDeleteA11y(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Xóa ký tự" : "Delete backward"
+    }
+
+    static func keyboardGlobeA11y(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Chuyển bàn phím" : "Switch keyboard"
+    }
+
+    static func keyboardSearchA11y(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tìm kiếm nội dung" : "Search clips"
     }
 
     // MARK: - Formatting
     static func relativeTime(from date: Date, language: AppLanguage) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: language.localeIdentifier)
-        formatter.unitsStyle = .abbreviated
+        let formatter = language == .vi ? viRelativeFormatter : enRelativeFormatter
         return formatter.localizedString(for: date, relativeTo: Date())
     }
 }

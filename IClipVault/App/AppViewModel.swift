@@ -10,24 +10,33 @@ enum ClipFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+struct ClipTimeSection: Identifiable {
+    let bucket: ClipTimeBucket
+    let items: [ClipItem]
+
+    var id: Int { bucket.id }
+}
+
 @MainActor
 final class AppViewModel: ObservableObject {
     @Published var items: [ClipItem] = []
     @Published var settings: VaultSettings
     @Published var diagnostics: AppGroupDiagnostics
+    @Published var keyboardHeartbeat: KeyboardHeartbeat?
     @Published var searchText: String = ""
     @Published var selectedFilter: ClipFilter = .all
-    @Published var selectedTag: String? = nil
-    @Published var toastMessage: String?
+    @Published var selectedCategory: String? = nil
+    @Published var feedbackMessage: String?
 
     private let store: ClipVaultStore
     private var lastSeenChangeCount: Int = -1
-    private var toastTask: Task<Void, Never>?
+    private var feedbackTask: Task<Void, Never>?
 
     init(store: ClipVaultStore = .shared) {
         self.store = store
         self.settings = store.loadSettings()
         self.diagnostics = store.diagnostics
+        self.keyboardHeartbeat = store.loadKeyboardHeartbeat()
         self.items = store.applyRetentionPolicy()
     }
 
@@ -35,7 +44,7 @@ final class AppViewModel: ObservableObject {
         settings.language
     }
 
-    var availableTags: [String] {
+    var availableCategories: [String] {
         var merged = settings.customTags
         for item in items {
             for tag in item.tags {
@@ -60,11 +69,11 @@ final class AppViewModel: ObservableObject {
                 guard item.kind == .link else { return false }
             }
 
-            if let selectedTag {
-                let matchesTag = item.tags.contains {
-                    $0.caseInsensitiveCompare(selectedTag) == .orderedSame
+            if let selectedCategory {
+                let matches = item.tags.contains {
+                    $0.caseInsensitiveCompare(selectedCategory) == .orderedSame
                 }
-                guard matchesTag else { return false }
+                guard matches else { return false }
             }
 
             if query.isEmpty {
@@ -84,21 +93,51 @@ final class AppViewModel: ObservableObject {
         filteredItems.filter(\.isPinned)
     }
 
-    var recentFilteredItems: [ClipItem] {
-        filteredItems.filter { !$0.isPinned }
+    var recentTimeSections: [ClipTimeSection] {
+        let unpinned = filteredItems.filter { !$0.isPinned }
+        let now = Date()
+        let calendar = Calendar.current
+
+        var grouped: [ClipTimeBucket: [ClipItem]] = [:]
+        for item in unpinned {
+            let bucket = ClipTimeBucket.bucket(for: item.updatedAt, relativeTo: now, calendar: calendar)
+            grouped[bucket, default: []].append(item)
+        }
+
+        return ClipTimeBucket.allCases.compactMap { bucket in
+            guard let bucketItems = grouped[bucket], !bucketItems.isEmpty else {
+                return nil
+            }
+            return ClipTimeSection(bucket: bucket, items: bucketItems)
+        }
     }
 
     var unpinnedCount: Int {
         items.filter { !$0.isPinned }.count
     }
 
+    func items(inCategory category: String) -> [ClipItem] {
+        items.filter { item in
+            item.tags.contains { $0.caseInsensitiveCompare(category) == .orderedSame }
+        }
+    }
+
+    func clipCount(forCategory category: String) -> Int {
+        items(inCategory: category).count
+    }
+
+    func style(forCategory category: String) -> CategoryStyle {
+        settings.style(for: category)
+    }
+
     func reload() {
         settings = store.loadSettings()
         diagnostics = store.diagnostics
+        keyboardHeartbeat = store.loadKeyboardHeartbeat()
         items = store.applyRetentionPolicy()
-        if let selectedTag,
-           !availableTags.contains(where: { $0.caseInsensitiveCompare(selectedTag) == .orderedSame }) {
-            self.selectedTag = nil
+        if let selectedCategory,
+           !availableCategories.contains(where: { $0.caseInsensitiveCompare(selectedCategory) == .orderedSame }) {
+            self.selectedCategory = nil
         }
     }
 
@@ -112,7 +151,7 @@ final class AppViewModel: ObservableObject {
     /// Saves text delivered directly from SwiftUI `PasteButton` (zero iOS paste permission prompt).
     func handlePastedStrings(_ strings: [String]) {
         guard let text = strings.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
-            showToast(L10n.toastClipboardEmpty(language))
+            showFeedback(L10n.toastClipboardEmpty(language))
             return
         }
 
@@ -123,12 +162,12 @@ final class AppViewModel: ObservableObject {
         switch result {
         case .added:
             triggerHaptic(.light)
-            showToast(L10n.toastSavedNew(language))
+            showFeedback(L10n.toastSavedNew(language))
         case .movedToTop:
             triggerHaptic(.light)
-            showToast(L10n.toastMovedToTop(language))
+            showFeedback(L10n.toastMovedToTop(language))
         case .ignoredEmpty:
-            showToast(L10n.toastClipboardEmpty(language))
+            showFeedback(L10n.toastClipboardEmpty(language))
         }
     }
 
@@ -143,7 +182,7 @@ final class AppViewModel: ObservableObject {
         guard pasteboard.hasStrings else {
             lastSeenChangeCount = currentCount
             if userInitiated {
-                showToast(L10n.toastClipboardEmpty(language))
+                showFeedback(L10n.toastClipboardEmpty(language))
             }
             return
         }
@@ -154,7 +193,7 @@ final class AppViewModel: ObservableObject {
         guard let text = clipboardText,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             if userInitiated {
-                showToast(L10n.toastClipboardEmpty(language))
+                showFeedback(L10n.toastClipboardEmpty(language))
             }
             return
         }
@@ -165,15 +204,15 @@ final class AppViewModel: ObservableObject {
         switch result {
         case .added:
             triggerHaptic(.light)
-            showToast(L10n.toastSavedNew(language))
+            showFeedback(L10n.toastSavedNew(language))
         case .movedToTop:
             if userInitiated {
                 triggerHaptic(.light)
-                showToast(L10n.toastMovedToTop(language))
+                showFeedback(L10n.toastMovedToTop(language))
             }
         case .ignoredEmpty:
             if userInitiated {
-                showToast(L10n.toastClipboardEmpty(language))
+                showFeedback(L10n.toastClipboardEmpty(language))
             }
         }
     }
@@ -183,45 +222,73 @@ final class AppViewModel: ObservableObject {
         pasteboard.string = item.content
         lastSeenChangeCount = pasteboard.changeCount
         triggerHaptic(.light)
-        showToast(L10n.toastCopied(language))
+        showFeedback(L10n.toastCopied(language))
     }
 
     func addManualClip(content: String, title: String?, tags: [String], isPinned: Bool) {
         if store.addManualClip(content: content, title: title, tags: tags, isPinned: isPinned) != nil {
-            ensureTagsRegistered(tags)
+            ensureCategoriesRegistered(tags)
             items = store.loadItems()
             triggerHaptic(.light)
-            showToast(L10n.toastSavedNew(language))
+            showFeedback(L10n.toastSavedNew(language))
         }
     }
 
     func updateClip(id: UUID, content: String, title: String?, tags: [String], isPinned: Bool) {
         if store.updateClip(id: id, content: content, title: title, tags: tags, isPinned: isPinned) != nil {
-            ensureTagsRegistered(tags)
+            ensureCategoriesRegistered(tags)
             items = store.loadItems()
         }
     }
 
-    func addCustomTag(_ rawTag: String) {
-        let trimmed = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+    func moveClip(_ item: ClipItem, toCategory category: String?) {
+        store.setCategory(for: item.id, category: category)
+        items = store.loadItems()
+        triggerHaptic(.light)
+        showFeedback(L10n.toastMovedCategory(category, language))
+    }
+
+    func addCategory(name: String, style: CategoryStyle? = nil) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         updateSettings { s in
             if !s.customTags.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
                 s.customTags.append(trimmed)
             }
+            if let style {
+                s.categoryStyles[trimmed] = style
+            }
         }
     }
 
-    func removeCustomTag(_ tag: String) {
+    func renameCategory(from oldName: String, to newName: String, style: CategoryStyle) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        store.renameCategory(from: oldName, to: trimmed, style: style)
+        settings = store.loadSettings()
+        items = store.loadItems()
+        if let selectedCategory, selectedCategory.caseInsensitiveCompare(oldName) == .orderedSame {
+            self.selectedCategory = trimmed
+        }
+    }
+
+    func moveCategories(from source: IndexSet, to destination: Int) {
         updateSettings { s in
-            s.customTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
-        }
-        if let selectedTag, selectedTag.caseInsensitiveCompare(tag) == .orderedSame {
-            self.selectedTag = nil
+            s.customTags.move(fromOffsets: source, toOffset: destination)
         }
     }
 
-    private func ensureTagsRegistered(_ tags: [String]) {
+    func deleteCategory(_ name: String) {
+        store.deleteCategory(name, removeFromClips: true)
+        settings = store.loadSettings()
+        items = store.loadItems()
+        if let selectedCategory, selectedCategory.caseInsensitiveCompare(name) == .orderedSame {
+            self.selectedCategory = nil
+        }
+        showFeedback(L10n.toastDeleted(language))
+    }
+
+    private func ensureCategoriesRegistered(_ tags: [String]) {
         let normalized = ClipItem.normalizeTags(tags)
         let missing = normalized.filter { tag in
             !settings.customTags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
@@ -237,7 +304,7 @@ final class AppViewModel: ObservableObject {
         if let updated = store.togglePin(id: item.id) {
             items = store.loadItems()
             triggerHaptic(.light)
-            showToast(L10n.toastPinned(updated.isPinned, language))
+            showFeedback(L10n.toastPinned(updated.isPinned, language))
         }
     }
 
@@ -249,7 +316,7 @@ final class AppViewModel: ObservableObject {
     func clearUnpinned() {
         let removed = store.clearUnpinned()
         items = store.loadItems()
-        showToast(L10n.toastClearedUnpinned(removed, language))
+        showFeedback(L10n.toastClearedUnpinned(removed, language))
     }
 
     func updateSettings(_ mutate: (inout VaultSettings) -> Void) {
@@ -260,8 +327,9 @@ final class AppViewModel: ObservableObject {
         items = store.loadItems()
     }
 
-    func recheckAppGroup() {
+    func recheckSharedStorage() {
         diagnostics = store.refreshContainerResolution()
+        keyboardHeartbeat = store.loadKeyboardHeartbeat()
         settings = store.loadSettings()
         items = store.applyRetentionPolicy()
     }
@@ -271,7 +339,7 @@ final class AppViewModel: ObservableObject {
             let data = try store.exportBackupData()
             return ClipBackupDocument(data: data)
         } catch {
-            showToast("\(L10n.toastErrorPrefix(language))\(error.localizedDescription)")
+            showFeedback("\(L10n.toastErrorPrefix(language))\(error.localizedDescription)")
             return nil
         }
     }
@@ -279,9 +347,9 @@ final class AppViewModel: ObservableObject {
     func handleExportResult(_ result: Result<URL, Error>) {
         switch result {
         case .success:
-            showToast(L10n.toastExportSuccess(language))
+            showFeedback(L10n.toastExportSuccess(language))
         case .failure(let error):
-            showToast("\(L10n.toastErrorPrefix(language))\(error.localizedDescription)")
+            showFeedback("\(L10n.toastErrorPrefix(language))\(error.localizedDescription)")
         }
     }
 
@@ -299,9 +367,9 @@ final class AppViewModel: ObservableObject {
             settings = store.loadSettings()
             items = store.loadItems()
             triggerHaptic(.medium)
-            showToast(L10n.toastImportResult(summary, language))
+            showFeedback(L10n.toastImportResult(summary, language))
         } catch {
-            showToast("\(L10n.toastErrorPrefix(language))\(error.localizedDescription)")
+            showFeedback("\(L10n.toastErrorPrefix(language))\(error.localizedDescription)")
         }
     }
 
@@ -310,18 +378,14 @@ final class AppViewModel: ObservableObject {
         UIApplication.shared.open(url)
     }
 
-    func showToast(_ message: String) {
-        toastTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.2)) {
-            toastMessage = message
-        }
-        toastTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_200_000_000)
+    func showFeedback(_ message: String) {
+        feedbackTask?.cancel()
+        feedbackMessage = message
+        feedbackTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    self?.toastMessage = nil
-                }
+                self?.feedbackMessage = nil
             }
         }
     }

@@ -5,6 +5,7 @@ struct ClipEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let existingItem: ClipItem?
+    let defaultCategory: String?
 
     @State private var titleText: String
     @State private var text: String
@@ -12,11 +13,18 @@ struct ClipEditorSheet: View {
     @State private var newTagInput: String = ""
     @State private var isPinned: Bool
 
-    init(existingItem: ClipItem?) {
+    init(existingItem: ClipItem?, defaultCategory: String? = nil) {
         self.existingItem = existingItem
+        self.defaultCategory = defaultCategory
         _titleText = State(initialValue: existingItem?.title ?? "")
         _text = State(initialValue: existingItem?.content ?? "")
-        _selectedTags = State(initialValue: existingItem?.tags ?? [])
+        if let existingItem {
+            _selectedTags = State(initialValue: existingItem.tags)
+        } else if let defaultCategory, !defaultCategory.isEmpty {
+            _selectedTags = State(initialValue: [defaultCategory])
+        } else {
+            _selectedTags = State(initialValue: [])
+        }
         _isPinned = State(initialValue: existingItem?.isPinned ?? false)
     }
 
@@ -26,8 +34,8 @@ struct ClipEditorSheet: View {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var allSelectableTags: [String] {
-        ClipItem.normalizeTags(viewModel.availableTags + selectedTags)
+    private var allSelectableCategories: [String] {
+        ClipItem.normalizeTags(viewModel.availableCategories + selectedTags)
     }
 
     var body: some View {
@@ -46,20 +54,20 @@ struct ClipEditorSheet: View {
                     HStack {
                         let preview = ClipClassifier.classify(text)
                         Text(L10n.kindLabel(preview.kind, lang))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .font(.caption)
+                            .foregroundStyle(ICVColors.secondaryText)
 
                         if let sensitive = preview.sensitive {
                             Text("· \(L10n.sensitiveBadge(sensitive, lang))")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.orange)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ICVColors.warning)
                         }
 
                         Spacer()
 
                         Text(L10n.charactersCount(text.count, lang))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ICVColors.secondaryText)
                     }
                 } header: {
                     HStack {
@@ -71,48 +79,37 @@ struct ClipEditorSheet: View {
                             }
                         }
                         .controlSize(.mini)
-                        .buttonBorderShape(.capsule)
+                        .buttonBorderShape(.roundedRectangle(radius: 6))
                         .textCase(nil)
                     }
                 }
 
                 Section(L10n.editorTagsSection(lang)) {
-                    if !allSelectableTags.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(allSelectableTags, id: \.self) { tag in
-                                    let active = isTagSelected(tag)
-                                    Button {
-                                        toggleTag(tag)
-                                    } label: {
-                                        HStack(spacing: 4) {
-                                            if active {
-                                                Image(systemName: "checkmark")
-                                                    .font(.caption2.weight(.bold))
-                                            }
-                                            Text("#\(tag)")
-                                                .font(.caption.weight(.semibold))
-                                        }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .foregroundStyle(active ? .white : .primary)
-                                        .background(
-                                            active ? Color.accentColor : Color(uiColor: .secondarySystemFill),
-                                            in: Capsule()
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
+                    ForEach(allSelectableCategories, id: \.self) { category in
+                        let active = isTagSelected(category)
+                        Button {
+                            toggleTag(category)
+                        } label: {
+                            HStack(spacing: ICVSpacing.sm) {
+                                CategoryBadgeIcon(style: viewModel.style(forCategory: category), size: 24)
+                                Text(category)
+                                    .foregroundStyle(ICVColors.primaryText)
+                                Spacer()
+                                if active {
+                                    Image(systemName: "checkmark")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(ICVColors.accent)
                                 }
                             }
-                            .padding(.vertical, 4)
                         }
+                        .buttonStyle(.plain)
                     }
 
                     HStack {
                         TextField(L10n.editorNewTagPlaceholder(lang), text: $newTagInput)
-                            .onSubmit { addNewTag() }
+                            .onSubmit { addNewCategory() }
                         Button(L10n.editorAddTag(lang)) {
-                            addNewTag()
+                            addNewCategory()
                         }
                         .disabled(newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -168,13 +165,13 @@ struct ClipEditorSheet: View {
         }
     }
 
-    private func addNewTag() {
+    private func addNewCategory() {
         let trimmed = newTagInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if !isTagSelected(trimmed) {
             selectedTags.append(trimmed)
         }
-        viewModel.addCustomTag(trimmed)
+        viewModel.addCategory(name: trimmed)
         newTagInput = ""
     }
 }

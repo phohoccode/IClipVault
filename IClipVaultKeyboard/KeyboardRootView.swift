@@ -10,328 +10,407 @@ struct KeyboardRootView: View {
     let onInsertReturn: () -> Void
     let onAdvanceInputMode: () -> Void
     let onConfigureGlobeButton: (UIButton) -> Void
+    let onSearchModeChanged: (Bool) -> Void
 
     @State private var deleteTimer: Timer?
 
     private var lang: AppLanguage { viewModel.language }
 
     var body: some View {
-        VStack(spacing: 6) {
-            topBar
+        VStack(spacing: 0) {
+            compactToolbar
 
-            if !viewModel.availableTags.isEmpty {
-                tagBar
+            Divider()
+
+            if viewModel.isSearching {
+                inlineSearchBar
+                Divider()
             }
 
             if !viewModel.hasFullAccess {
                 fullAccessNotice
             } else if !viewModel.diagnostics.isSharedBetweenTargets {
-                appGroupNotice
+                sharedNotice
             }
 
             clipsListArea
 
-            bottomControlBar
+            if viewModel.isSearching {
+                Divider()
+                miniSearchKeypad
+            } else {
+                nativeActionRow
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
         .background(Color.clear)
+        .onChange(of: viewModel.isSearching) { _, searching in
+            onSearchModeChanged(searching)
+        }
         .onDisappear {
             stopDeleteRepeat()
         }
     }
 
-    // MARK: - Top Bar
+    // MARK: - 1. Compact Native Toolbar (~38pt)
 
-    private var topBar: some View {
-        HStack(spacing: 6) {
+    private var compactToolbar: some View {
+        HStack(spacing: ICVSpacing.xs) {
+            Image(systemName: "doc.on.clipboard")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(ICVColors.secondaryText)
+                .accessibilityHidden(true)
+
+            // Flat text tabs (no pill bloat)
+            HStack(spacing: ICVSpacing.sm) {
+                filterTabButton(title: L10n.filterRecent(lang), tab: .recent)
+                filterTabButton(title: L10n.filterPinned(lang), tab: .pinned)
+
+                if !viewModel.availableCategories.isEmpty {
+                    categoryMenuButton
+                }
+            }
+
+            Spacer(minLength: ICVSpacing.xxs)
+
+            if let status = viewModel.statusMessage {
+                Text(status)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(ICVColors.accent)
+                    .lineLimit(1)
+            }
+
+            // Quick search toggle
+            Button {
+                viewModel.toggleSearch()
+            } label: {
+                Image(systemName: viewModel.isSearching ? "xmark.circle.fill" : "magnifyingglass")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(viewModel.isSearching ? ICVColors.accent : ICVColors.secondaryText)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.keyboardSearchA11y(lang))
+
+            // Native Apple PasteButton (icon-only, zero permission prompt)
             PasteButton(payloadType: String.self) { strings in
                 viewModel.handlePastedStrings(strings)
             }
-            .buttonBorderShape(.capsule)
+            .labelStyle(.iconOnly)
             .controlSize(.small)
+            .buttonBorderShape(.roundedRectangle(radius: ICVRadius.key))
 
-            HStack(spacing: 3) {
-                tabPill(title: L10n.filterRecent(lang), tab: .recent)
-                tabPill(title: L10n.filterPinned(lang), tab: .pinned)
-            }
-            .padding(2)
-            .icvGlassCapsule(
-                interactive: false,
-                fallback: Color(uiColor: .secondarySystemGroupedBackground)
-            )
-
-            Spacer(minLength: 4)
-
-            if let status = viewModel.statusBanner {
-                Text(status)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .transition(.opacity)
-            }
-
+            // Refresh
             Button {
-                viewModel.refresh(
+                viewModel.refreshAsync(
                     hasFullAccess: viewModel.hasFullAccess,
                     needsInputModeSwitchKey: viewModel.needsInputModeSwitchKey
                 )
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 30)
-                    .icvGlassCapsule(
-                        interactive: true,
-                        fallback: Color(uiColor: .secondarySystemGroupedBackground)
-                    )
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(ICVColors.secondaryText)
+                    .frame(width: 30, height: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(L10n.refreshAction(lang))
         }
+        .padding(.horizontal, ICVSpacing.sm)
+        .frame(height: 38)
     }
 
-    private func tabPill(title: String, tab: KeyboardTab) -> some View {
+    private func filterTabButton(title: String, tab: KeyboardTab) -> some View {
         let isSelected = viewModel.selectedTab == tab
         return Button {
             viewModel.selectedTab = tab
         } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    isSelected ? Color(uiColor: .systemBackground).opacity(0.9) : Color.clear,
-                    in: Capsule()
-                )
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.footnote.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? ICVColors.accent : ICVColors.secondaryText)
+                    .lineLimit(1)
+                Rectangle()
+                    .fill(isSelected ? ICVColors.accent : Color.clear)
+                    .frame(height: 2)
+                    .clipShape(Capsule())
+            }
+            .padding(.top, 4)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Tag Filter Bar
-
-    private var tagBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                tagChip(title: L10n.allTagsFilter(lang), value: nil)
-                ForEach(viewModel.availableTags, id: \.self) { tag in
-                    tagChip(title: "#\(tag)", value: tag)
+    private var categoryMenuButton: some View {
+        Menu {
+            Button {
+                viewModel.selectedCategory = nil
+            } label: {
+                if viewModel.selectedCategory == nil {
+                    Label(L10n.allCategories(lang), systemImage: "checkmark")
+                } else {
+                    Text(L10n.allCategories(lang))
                 }
             }
-            .padding(.horizontal, 2)
-        }
-        .frame(height: 26)
-    }
 
-    private func tagChip(title: String, value: String?) -> some View {
-        let isSelected: Bool = {
-            if let value, let current = viewModel.selectedTag {
-                return value.caseInsensitiveCompare(current) == .orderedSame
+            Divider()
+
+            ForEach(viewModel.availableCategories, id: \.self) { category in
+                Button {
+                    viewModel.selectedCategory = category
+                } label: {
+                    if viewModel.selectedCategory?.caseInsensitiveCompare(category) == .orderedSame {
+                        Label(category, systemImage: "checkmark")
+                    } else {
+                        Text(category)
+                    }
+                }
             }
-            return value == nil && viewModel.selectedTag == nil
-        }()
-
-        return Button {
-            viewModel.selectedTag = value
         } label: {
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(isSelected ? Color.accentColor : Color.clear, in: Capsule())
-                .icvGlassCapsule(
-                    interactive: true,
-                    fallback: isSelected ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground)
-                )
+            HStack(spacing: 3) {
+                Text(viewModel.selectedCategory ?? L10n.categoryFilterLabel(lang))
+                    .font(.footnote.weight(viewModel.selectedCategory == nil ? .regular : .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(viewModel.selectedCategory == nil ? ICVColors.secondaryText : ICVColors.accent)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 
-    // MARK: - Notices
+    // MARK: - 2. Inline Search Bar (Shown Only When Toggled)
+
+    private var inlineSearchBar: some View {
+        HStack(spacing: ICVSpacing.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(ICVColors.tertiaryText)
+
+            if viewModel.searchQuery.isEmpty {
+                Text(L10n.keyboardSearchPlaceholder(lang))
+                    .font(.subheadline)
+                    .foregroundStyle(ICVColors.tertiaryText)
+            } else {
+                Text(viewModel.searchQuery)
+                    .font(.subheadline)
+                    .foregroundStyle(ICVColors.primaryText)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            if !viewModel.searchQuery.isEmpty {
+                Button {
+                    viewModel.clearSearch()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(ICVColors.tertiaryText)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(L10n.doneAction(lang)) {
+                viewModel.toggleSearch()
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(ICVColors.accent)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, ICVSpacing.sm)
+        .frame(height: 32)
+        .background(ICVColors.primarySurface.opacity(0.65))
+    }
+
+    // MARK: - 3. Notices (Minimal, Non-intrusive)
 
     private var fullAccessNotice: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(spacing: ICVSpacing.xs) {
             Image(systemName: "lock.shield")
                 .font(.caption)
-                .foregroundStyle(.orange)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.keyboardNoFullAccessTitle(lang))
-                    .font(.caption.weight(.semibold))
-                Text(L10n.keyboardNoFullAccessBody(lang))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                .foregroundStyle(ICVColors.warning)
+            Text(L10n.keyboardNoFullAccessBody(lang))
+                .font(.caption2)
+                .foregroundStyle(ICVColors.secondaryText)
+                .lineLimit(2)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, ICVSpacing.sm)
+        .padding(.vertical, 5)
+        .background(ICVColors.warning.opacity(0.12))
     }
 
-    private var appGroupNotice: some View {
-        HStack(spacing: 6) {
+    private var sharedNotice: some View {
+        HStack(spacing: ICVSpacing.xs) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.caption2)
-                .foregroundStyle(.orange)
-            Text(L10n.keyboardNoAppGroupBanner(lang))
+                .foregroundStyle(ICVColors.warning)
+            Text(L10n.keyboardNoSharedBanner(lang))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ICVColors.secondaryText)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, ICVSpacing.sm)
         .padding(.vertical, 4)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .background(ICVColors.warning.opacity(0.10))
     }
 
-    // MARK: - Clips List
+    // MARK: - 4. Compact Native Clipboard List
 
     private var clipsListArea: some View {
         Group {
             if viewModel.visibleItems.isEmpty {
-                VStack(spacing: 4) {
-                    Spacer()
+                VStack(spacing: ICVSpacing.xxs) {
+                    Spacer(minLength: 4)
                     Image(systemName: "doc.on.clipboard")
-                        .font(.title3)
-                        .foregroundStyle(.tertiary)
-                    Text(L10n.keyboardEmpty(lang))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Spacer()
+                        .font(.body)
+                        .foregroundStyle(ICVColors.tertiaryText)
+                    Text(viewModel.searchQuery.isEmpty ? L10n.keyboardEmptyTitle(lang) : L10n.emptySearchTitle(lang))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(ICVColors.secondaryText)
+                    if viewModel.searchQuery.isEmpty {
+                        Text(L10n.keyboardEmptyHint(lang))
+                            .font(.caption2)
+                            .foregroundStyle(ICVColors.tertiaryText)
+                            .multilineTextAlignment(.center)
+                    }
+                    Spacer(minLength: 4)
                 }
+                .padding(.horizontal, ICVSpacing.md)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.vertical, showsIndicators: true) {
-                    LazyVStack(spacing: 6) {
-                        ForEach(viewModel.visibleItems) { item in
-                            clipCard(item)
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(viewModel.visibleItems.enumerated()), id: \.element.id) { index, item in
+                            compactClipRow(item)
+                            if index < viewModel.visibleItems.count - 1 {
+                                Divider()
+                                    .padding(.leading, 38)
+                            }
+                        }
+
+                        if viewModel.remainingCount > 0 {
+                            Divider()
+                            Button {
+                                viewModel.showMore()
+                            } label: {
+                                Text(L10n.keyboardShowMore(viewModel.remainingCount, lang))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(ICVColors.accent)
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .background(
+                        ICVColors.primarySurface.opacity(0.88),
+                        in: RoundedRectangle(cornerRadius: ICVRadius.button, style: .continuous)
+                    )
+                    .padding(.horizontal, ICVSpacing.xs)
+                    .padding(.vertical, 5)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func clipCard(_ item: ClipItem) -> some View {
-        HStack(alignment: .center, spacing: 6) {
-            // Main tap target: 1-tap insert text
-            Button {
-                onInsertText(item.content)
-                viewModel.notifyInserted()
-            } label: {
-                HStack(alignment: .center, spacing: 7) {
-                    if item.isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    } else if item.kind == .link {
-                        Image(systemName: "link")
-                            .font(.caption2)
-                            .foregroundStyle(.blue)
-                    } else if item.kind == .phone {
-                        Image(systemName: "phone")
-                            .font(.caption2)
-                            .foregroundStyle(.green)
+    private func compactClipRow(_ item: ClipItem) -> some View {
+        Button {
+            onInsertText(item.content)
+            viewModel.notifyInserted()
+        } label: {
+            HStack(alignment: .center, spacing: ICVSpacing.xs) {
+                ClipKindIconView(
+                    kind: item.kind,
+                    isPinned: item.isPinned,
+                    isSensitive: item.sensitiveKind != nil,
+                    compact: true
+                )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    if let title = item.displayTitle {
+                        Text(title)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(ICVColors.primaryText)
+                            .lineLimit(1)
+                        Text(item.singleLinePreview)
+                            .font(.caption)
+                            .foregroundStyle(ICVColors.secondaryText)
+                            .lineLimit(1)
+                    } else {
+                        Text(item.singleLinePreview)
+                            .font(.subheadline)
+                            .foregroundStyle(ICVColors.primaryText)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let title = item.displayTitle {
-                            Text(title)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text(item.singleLinePreview)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        } else {
-                            Text(item.singleLinePreview)
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                        }
-
-                        if item.sensitiveKind != nil || !item.tags.isEmpty {
-                            HStack(spacing: 4) {
-                                if let sensitive = item.sensitiveKind {
-                                    HStack(spacing: 2) {
-                                        Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.system(size: 8))
-                                        Text(L10n.sensitiveBadge(sensitive, lang))
-                                            .font(.system(size: 10, weight: .semibold))
-                                    }
-                                    .foregroundStyle(.orange)
-                                }
-
-                                ForEach(item.tags.prefix(2), id: \.self) { tag in
-                                    Text("#\(tag)")
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(Color.accentColor)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                trailingMetadata(for: item)
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(minHeight: 42, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                viewModel.togglePin(item)
+            } label: {
+                Label(
+                    item.isPinned ? L10n.unpinAction(lang) : L10n.pinAction(lang),
+                    systemImage: item.isPinned ? "pin.slash" : "pin"
+                )
+            }
 
-            // Quick actions: 1-tap Pin & Delete
-            HStack(spacing: 4) {
-                Button {
-                    viewModel.togglePin(item)
-                } label: {
-                    Image(systemName: item.isPinned ? "pin.fill" : "pin")
-                        .font(.caption)
-                        .foregroundStyle(item.isPinned ? .orange : .secondary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            (item.isPinned ? Color.orange.opacity(0.14) : Color(uiColor: .tertiarySystemFill)),
-                            in: Circle()
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.isPinned ? L10n.unpinAction(lang) : L10n.pinAction(lang))
-
-                Button {
-                    viewModel.deleteClip(item)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.caption)
-                        .foregroundStyle(.red.opacity(0.85))
-                        .frame(width: 28, height: 28)
-                        .background(Color.red.opacity(0.10), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.deleteAction(lang))
+            Button(role: .destructive) {
+                viewModel.deleteClip(item)
+            } label: {
+                Label(L10n.deleteAction(lang), systemImage: "trash")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: - Bottom Controls
+    @ViewBuilder
+    private func trailingMetadata(for item: ClipItem) -> some View {
+        HStack(spacing: 4) {
+            if let sensitive = item.sensitiveKind {
+                Text(L10n.sensitiveBadge(sensitive, lang))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ICVColors.warning)
+            } else if let category = item.primaryCategory {
+                Text(category)
+                    .font(.caption2)
+                    .foregroundStyle(ICVColors.secondaryText)
+                    .lineLimit(1)
+            }
 
-    private var bottomControlBar: some View {
+            if item.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(ICVColors.pin)
+            }
+        }
+    }
+
+    // MARK: - 5. Native Keyboard Action Row
+
+    private var nativeActionRow: some View {
         HStack(spacing: 6) {
             if viewModel.needsInputModeSwitchKey {
                 GlobeKeyRepresentable(onConfigure: onConfigureGlobeButton, onFallbackTap: onAdvanceInputMode)
-                    .frame(width: 44, height: 38)
-                    .icvGlassRoundedRect(
-                        cornerRadius: 10,
-                        interactive: true,
-                        fallback: Color(uiColor: .tertiarySystemBackground)
+                    .frame(width: 44, height: 40)
+                    .background(
+                        ICVColors.keyboardSecondaryKey,
+                        in: RoundedRectangle(cornerRadius: ICVRadius.key, style: .continuous)
                     )
+                    .shadow(color: ICVColors.keyboardKeyShadow, radius: 0, x: 0, y: 1)
+                    .accessibilityLabel(L10n.keyboardGlobeA11y(lang))
             }
 
             Button {
@@ -339,27 +418,28 @@ struct KeyboardRootView: View {
             } label: {
                 Text(L10n.keyboardSpace(lang))
                     .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .icvGlassRoundedRect(
-                        cornerRadius: 10,
-                        interactive: true,
-                        fallback: Color(uiColor: .secondarySystemGroupedBackground)
+                    .foregroundStyle(ICVColors.primaryText)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(
+                        ICVColors.keyboardPrimaryKey,
+                        in: RoundedRectangle(cornerRadius: ICVRadius.key, style: .continuous)
                     )
+                    .shadow(color: ICVColors.keyboardKeyShadow, radius: 0, x: 0, y: 1)
             }
             .buttonStyle(.plain)
 
-            // Backspace with press-and-hold repeat support
+            // Backspace with press-and-hold repeat
             Image(systemName: "delete.left")
-                .font(.body.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(width: 52, height: 38)
-                .icvGlassRoundedRect(
-                    cornerRadius: 10,
-                    interactive: true,
-                    fallback: Color(uiColor: .tertiarySystemBackground)
+                .font(.body.weight(.regular))
+                .foregroundStyle(ICVColors.primaryText)
+                .frame(width: 50, height: 40)
+                .background(
+                    ICVColors.keyboardSecondaryKey,
+                    in: RoundedRectangle(cornerRadius: ICVRadius.key, style: .continuous)
                 )
+                .shadow(color: ICVColors.keyboardKeyShadow, radius: 0, x: 0, y: 1)
                 .contentShape(Rectangle())
+                .accessibilityLabel(L10n.keyboardDeleteA11y(lang))
                 .onTapGesture {
                     onDeleteBackward()
                 }
@@ -374,19 +454,80 @@ struct KeyboardRootView: View {
             Button {
                 onInsertReturn()
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "return")
-                        .font(.subheadline.weight(.semibold))
-                    Text(L10n.keyboardReturn(lang))
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
+                Text(L10n.keyboardReturn(lang))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(minWidth: 74, minHeight: 40)
+                    .background(
+                        ICVColors.accent,
+                        in: RoundedRectangle(cornerRadius: ICVRadius.key, style: .continuous)
+                    )
+                    .shadow(color: ICVColors.keyboardKeyShadow, radius: 0, x: 0, y: 1)
             }
             .buttonStyle(.plain)
         }
+        .padding(.horizontal, 6)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+    }
+
+    // MARK: - 6. Lightweight Inline Search Keypad (Only Rendered When Searching)
+
+    private var miniSearchKeypad: some View {
+        let rows: [[String]] = [
+            ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+            ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+            ["z", "x", "c", "v", "b", "n", "m"]
+        ]
+
+        return VStack(spacing: 5) {
+            ForEach(0..<rows.count, id: \.self) { rowIdx in
+                HStack(spacing: 4) {
+                    if rowIdx == 1 {
+                        Spacer(minLength: 10)
+                    }
+                    ForEach(rows[rowIdx], id: \.self) { key in
+                        Button {
+                            viewModel.appendSearchCharacter(key)
+                        } label: {
+                            Text(key)
+                                .font(.body)
+                                .foregroundStyle(ICVColors.primaryText)
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(
+                                    ICVColors.keyboardPrimaryKey,
+                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                )
+                                .shadow(color: ICVColors.keyboardKeyShadow, radius: 0, x: 0, y: 1)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if rowIdx == 1 {
+                        Spacer(minLength: 10)
+                    }
+                    if rowIdx == 2 {
+                        Button {
+                            viewModel.deleteSearchCharacter()
+                        } label: {
+                            Image(systemName: "delete.left")
+                                .font(.subheadline)
+                                .foregroundStyle(ICVColors.primaryText)
+                                .frame(width: 42, height: 34)
+                                .background(
+                                    ICVColors.keyboardSecondaryKey,
+                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                )
+                                .shadow(color: ICVColors.keyboardKeyShadow, radius: 0, x: 0, y: 1)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.keyboardDeleteA11y(lang))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 6)
     }
 
     private func startDeleteRepeat() {

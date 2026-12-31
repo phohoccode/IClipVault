@@ -15,17 +15,21 @@ final class KeyboardViewModel: ObservableObject {
     @Published var settings: VaultSettings
     @Published var diagnostics: AppGroupDiagnostics
     @Published var selectedTab: KeyboardTab = .recent
-    @Published var selectedTag: String? = nil
+    @Published var selectedCategory: String? = nil
+    @Published var isSearching: Bool = false
+    @Published var searchQuery: String = ""
+    @Published var displayLimit: Int = 30
     @Published var hasFullAccess: Bool = false
     @Published var needsInputModeSwitchKey: Bool = true
-    @Published var statusBanner: String?
+    @Published var statusMessage: String?
 
     private let store: ClipVaultStore
     private var statusTask: Task<Void, Never>?
+    private var loadTask: Task<Void, Never>?
 
     init(store: ClipVaultStore = .shared) {
         self.store = store
-        self.settings = store.loadSettings()
+        self.settings = VaultSettings()
         self.diagnostics = store.diagnostics
     }
 
@@ -33,7 +37,7 @@ final class KeyboardViewModel: ObservableObject {
         settings.language
     }
 
-    var availableTags: [String] {
+    var availableCategories: [String] {
         var merged = settings.customTags
         for item in items {
             for tag in item.tags {
@@ -45,31 +49,89 @@ final class KeyboardViewModel: ObservableObject {
         return merged
     }
 
-    var visibleItems: [ClipItem] {
-        items.filter { item in
+    var filteredItems: [ClipItem] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        return items.filter { item in
             if selectedTab == .pinned && !item.isPinned {
                 return false
             }
-            if let selectedTag {
+            if let selectedCategory {
                 let matches = item.tags.contains {
-                    $0.caseInsensitiveCompare(selectedTag) == .orderedSame
+                    $0.caseInsensitiveCompare(selectedCategory) == .orderedSame
                 }
                 if !matches { return false }
+            }
+            if !query.isEmpty {
+                let inContent = item.content.lowercased().contains(query)
+                let inTitle = item.displayTitle?.lowercased().contains(query) ?? false
+                let inTags = item.tags.contains { $0.lowercased().contains(query) }
+                if !(inContent || inTitle || inTags) {
+                    return false
+                }
             }
             return true
         }
     }
 
-    func refresh(hasFullAccess: Bool, needsInputModeSwitchKey: Bool) {
+    var visibleItems: [ClipItem] {
+        Array(filteredItems.prefix(displayLimit))
+    }
+
+    var remainingCount: Int {
+        max(0, filteredItems.count - visibleItems.count)
+    }
+
+    /// Loads vault data asynchronously off the main thread to keep keyboard startup instant.
+    func refreshAsync(hasFullAccess: Bool, needsInputModeSwitchKey: Bool) {
         self.hasFullAccess = hasFullAccess
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
-        self.diagnostics = store.refreshContainerResolution()
-        self.settings = store.loadSettings()
-        self.items = store.applyRetentionPolicy()
-        if let selectedTag,
-           !availableTags.contains(where: { $0.caseInsensitiveCompare(selectedTag) == .orderedSame }) {
-            self.selectedTag = nil
+
+        loadTask?.cancel()
+        let storeRef = self.store
+        loadTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let diag = storeRef.refreshContainerResolution()
+            storeRef.recordKeyboardHeartbeat(hasFullAccess: hasFullAccess)
+            let loadedSettings = storeRef.loadSettings()
+            let loadedItems = storeRef.applyRetentionPolicy()
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.diagnostics = diag
+                self.settings = loadedSettings
+                self.items = loadedItems
+                if let selectedCategory = self.selectedCategory,
+                   !self.availableCategories.contains(where: { $0.caseInsensitiveCompare(selectedCategory) == .orderedSame }) {
+                    self.selectedCategory = nil
+                }
+            }
         }
+    }
+
+    func showMore() {
+        displayLimit += 30
+    }
+
+    func toggleSearch() {
+        isSearching.toggle()
+        if !isSearching {
+            searchQuery = ""
+        }
+    }
+
+    func appendSearchCharacter(_ char: String) {
+        searchQuery.append(char)
+    }
+
+    func deleteSearchCharacter() {
+        if !searchQuery.isEmpty {
+            searchQuery.removeLast()
+        }
+    }
+
+    func clearSearch() {
+        searchQuery = ""
     }
 
     /// Saves text delivered directly by Apple's native `PasteButton` (zero permission popup).
@@ -111,21 +173,21 @@ final class KeyboardViewModel: ObservableObject {
 
     func notifyInserted() {
         triggerHaptic()
+        if isSearching {
+            isSearching = false
+            searchQuery = ""
+        }
         showStatus(L10n.toastInserted(language))
     }
 
     func showStatus(_ message: String) {
         statusTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.15)) {
-            statusBanner = message
-        }
+        statusMessage = message
         statusTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    self?.statusBanner = nil
-                }
+                self?.statusMessage = nil
             }
         }
     }

@@ -13,20 +13,15 @@ struct ClipsListView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if !viewModel.diagnostics.isSharedBetweenTargets {
-                    appGroupWarningBanner
+            Group {
+                if viewModel.items.isEmpty {
+                    emptyVaultView
+                } else {
+                    vaultListView
                 }
-
-                filterBar
-
-                if !viewModel.availableTags.isEmpty {
-                    tagFilterBar
-                }
-
-                contentView
             }
-            .navigationTitle("IClipVault")
+            .background(ICVColors.groupedBackground)
+            .navigationTitle(L10n.tabVault(lang))
             .navigationBarTitleDisplayMode(.large)
             .searchable(
                 text: $viewModel.searchText,
@@ -34,14 +29,6 @@ struct ClipsListView: View {
                 prompt: L10n.searchPlaceholder(lang)
             )
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    PasteButton(payloadType: String.self) { strings in
-                        viewModel.handlePastedStrings(strings)
-                    }
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                }
-
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isAddingClip = true
@@ -50,144 +37,251 @@ struct ClipsListView: View {
                     }
                     .accessibilityLabel(L10n.addManualClip(lang))
                 }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if !viewModel.availableCategories.isEmpty {
+                            Menu(L10n.categoryFilterLabel(lang)) {
+                                Button {
+                                    viewModel.selectedCategory = nil
+                                } label: {
+                                    if viewModel.selectedCategory == nil {
+                                        Label(L10n.allCategories(lang), systemImage: "checkmark")
+                                    } else {
+                                        Text(L10n.allCategories(lang))
+                                    }
+                                }
+
+                                ForEach(viewModel.availableCategories, id: \.self) { category in
+                                    Button {
+                                        viewModel.selectedCategory = category
+                                    } label: {
+                                        if viewModel.selectedCategory?.caseInsensitiveCompare(category) == .orderedSame {
+                                            Label(category, systemImage: "checkmark")
+                                        } else {
+                                            Text(category)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Button {
+                            viewModel.reload()
+                            viewModel.captureFromPasteboard(userInitiated: false)
+                        } label: {
+                            Label(L10n.refreshAction(lang), systemImage: "arrow.clockwise")
+                        }
+
+                        Divider()
+
+                        Button(action: onOpenGuide) {
+                            Label(L10n.setupGuideTitle(lang), systemImage: "questionmark.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel(L10n.moreOptions(lang))
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !viewModel.items.isEmpty {
+                    thumbPasteBar
+                }
             }
             .sheet(isPresented: $isAddingClip) {
-                ClipEditorSheet(existingItem: nil)
+                ClipEditorSheet(existingItem: nil, defaultCategory: viewModel.selectedCategory)
             }
             .sheet(item: $editingClip) { clip in
-                ClipEditorSheet(existingItem: clip)
+                ClipEditorSheet(existingItem: clip, defaultCategory: nil)
             }
         }
     }
 
-    private var appGroupWarningBanner: some View {
+    // MARK: - Empty State (Single Primary CTA, No Duplicate Controls)
+
+    private var emptyVaultView: some View {
+        ContentUnavailableView {
+            Label(L10n.emptyVaultTitle(lang), systemImage: "doc.on.clipboard")
+        } description: {
+            Text(L10n.emptyVaultSubtitle(lang))
+        } actions: {
+            VStack(spacing: ICVSpacing.sm) {
+                PasteButton(payloadType: String.self) { strings in
+                    viewModel.handlePastedStrings(strings)
+                }
+                .buttonBorderShape(.roundedRectangle(radius: ICVRadius.button))
+                .controlSize(.large)
+
+                Button(L10n.setupGuideTitle(lang), action: onOpenGuide)
+                    .font(.subheadline)
+                    .foregroundStyle(ICVColors.secondaryText)
+            }
+        }
+    }
+
+    // MARK: - Main Vault List
+
+    private var vaultListView: some View {
+        VStack(spacing: 0) {
+            if !viewModel.diagnostics.isSharedBetweenTargets {
+                sharedStorageWarningBanner
+            }
+
+            controlsHeader
+
+            if viewModel.filteredItems.isEmpty {
+                ContentUnavailableView(
+                    L10n.emptySearchTitle(lang),
+                    systemImage: "magnifyingglass",
+                    description: Text(L10n.emptySearchSubtitle(lang))
+                )
+            } else {
+                List {
+                    if viewModel.selectedFilter == .all {
+                        if !viewModel.pinnedFilteredItems.isEmpty {
+                            Section(L10n.sectionPinned(lang)) {
+                                ForEach(viewModel.pinnedFilteredItems) { item in
+                                    clipRow(for: item)
+                                }
+                            }
+                        }
+
+                        ForEach(viewModel.recentTimeSections) { section in
+                            Section(L10n.timeBucketTitle(section.bucket, lang)) {
+                                ForEach(section.items) { item in
+                                    clipRow(for: item)
+                                }
+                            }
+                        }
+                    } else {
+                        ForEach(viewModel.filteredItems) { item in
+                            clipRow(for: item)
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .refreshable {
+                    viewModel.reload()
+                    viewModel.captureFromPasteboard(userInitiated: false)
+                }
+            }
+        }
+    }
+
+    private var controlsHeader: some View {
+        VStack(spacing: ICVSpacing.xs) {
+            Picker("", selection: $viewModel.selectedFilter) {
+                Text(L10n.filterAll(lang)).tag(ClipFilter.all)
+                Text(L10n.filterPinned(lang)).tag(ClipFilter.pinned)
+                Text(L10n.filterLinks(lang)).tag(ClipFilter.links)
+            }
+            .pickerStyle(.segmented)
+
+            if !viewModel.availableCategories.isEmpty {
+                HStack {
+                    Menu {
+                        Button {
+                            viewModel.selectedCategory = nil
+                        } label: {
+                            if viewModel.selectedCategory == nil {
+                                Label(L10n.allCategories(lang), systemImage: "checkmark")
+                            } else {
+                                Text(L10n.allCategories(lang))
+                            }
+                        }
+
+                        Divider()
+
+                        ForEach(viewModel.availableCategories, id: \.self) { category in
+                            Button {
+                                viewModel.selectedCategory = category
+                            } label: {
+                                if viewModel.selectedCategory?.caseInsensitiveCompare(category) == .orderedSame {
+                                    Label(category, systemImage: "checkmark")
+                                } else {
+                                    Text(category)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: ICVSpacing.xxs + 2) {
+                            Image(systemName: "line.3.horizontal.decrease")
+                                .font(.caption.weight(.medium))
+                            Text(viewModel.selectedCategory ?? L10n.allCategories(lang))
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                        }
+                        .foregroundStyle(viewModel.selectedCategory == nil ? ICVColors.secondaryText : ICVColors.accent)
+                        .frame(minHeight: 32)
+                    }
+
+                    Spacer()
+
+                    if viewModel.selectedCategory != nil {
+                        Button {
+                            viewModel.selectedCategory = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(ICVColors.tertiaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.allCategories(lang))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, ICVSpacing.md)
+        .padding(.top, ICVSpacing.xs)
+        .padding(.bottom, ICVSpacing.xs)
+    }
+
+    /// Single thumb-reachable primary clipboard save bar (zero popup via native PasteButton).
+    private var thumbPasteBar: some View {
+        HStack {
+            Spacer()
+            PasteButton(payloadType: String.self) { strings in
+                viewModel.handlePastedStrings(strings)
+            }
+            .buttonBorderShape(.roundedRectangle(radius: ICVRadius.button))
+            .controlSize(.regular)
+            .frame(minHeight: ICVSpacing.minTouchTarget)
+        }
+        .padding(.horizontal, ICVSpacing.md)
+        .padding(.vertical, ICVSpacing.xs)
+        .background(.bar)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private var sharedStorageWarningBanner: some View {
         Button(action: onOpenGuide) {
-            HStack(spacing: 8) {
+            HStack(spacing: ICVSpacing.xs) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text(L10n.diagnosticsStatusFallback(lang))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .font(.subheadline)
+                    .foregroundStyle(ICVColors.warning)
+                Text(L10n.diagnosticsStatus(for: viewModel.diagnostics.storageMode, lang))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(ICVColors.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ICVColors.tertiaryText)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.orange.opacity(0.14))
+            .padding(.horizontal, ICVSpacing.md)
+            .padding(.vertical, ICVSpacing.sm)
+            .background(ICVColors.warning.opacity(0.12))
         }
         .buttonStyle(.plain)
     }
 
-    private var filterBar: some View {
-        Picker("", selection: $viewModel.selectedFilter) {
-            Text(L10n.filterAll(lang)).tag(ClipFilter.all)
-            Text(L10n.filterPinned(lang)).tag(ClipFilter.pinned)
-            Text(L10n.filterLinks(lang)).tag(ClipFilter.links)
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-    }
-
-    private var tagFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                tagChip(title: L10n.allTagsFilter(lang), tagValue: nil)
-                ForEach(viewModel.availableTags, id: \.self) { tag in
-                    tagChip(title: "#\(tag)", tagValue: tag)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-        }
-    }
-
-    private func tagChip(title: String, tagValue: String?) -> some View {
-        let isSelected: Bool = {
-            if let tagValue, let current = viewModel.selectedTag {
-                return tagValue.caseInsensitiveCompare(current) == .orderedSame
-            }
-            return tagValue == nil && viewModel.selectedTag == nil
-        }()
-
-        return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                viewModel.selectedTag = tagValue
-            }
-        } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? Color.accentColor : Color.clear,
-                    in: Capsule()
-                )
-                .icvGlassCapsule(
-                    interactive: true,
-                    fallback: isSelected ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground)
-                )
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private var contentView: some View {
-        if viewModel.items.isEmpty {
-            ContentUnavailableView {
-                Label(L10n.emptyVaultTitle(lang), systemImage: "doc.on.clipboard")
-            } description: {
-                Text(L10n.emptyVaultSubtitle(lang))
-            } actions: {
-                PasteButton(payloadType: String.self) { strings in
-                    viewModel.handlePastedStrings(strings)
-                }
-                .buttonBorderShape(.capsule)
-            }
-        } else if viewModel.filteredItems.isEmpty {
-            ContentUnavailableView(
-                L10n.emptySearchTitle(lang),
-                systemImage: "magnifyingglass",
-                description: Text(L10n.emptySearchSubtitle(lang))
-            )
-        } else {
-            List {
-                if viewModel.selectedFilter == .all {
-                    if !viewModel.pinnedFilteredItems.isEmpty {
-                        Section(L10n.sectionPinned(lang)) {
-                            ForEach(viewModel.pinnedFilteredItems) { item in
-                                row(for: item)
-                            }
-                        }
-                    }
-
-                    if !viewModel.recentFilteredItems.isEmpty {
-                        Section(L10n.sectionRecent(lang)) {
-                            ForEach(viewModel.recentFilteredItems) { item in
-                                row(for: item)
-                            }
-                        }
-                    }
-                } else {
-                    ForEach(viewModel.filteredItems) { item in
-                        row(for: item)
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .refreshable {
-                viewModel.reload()
-                viewModel.captureFromPasteboard(userInitiated: false)
-            }
-        }
-    }
-
-    private func row(for item: ClipItem) -> some View {
+    private func clipRow(for item: ClipItem) -> some View {
         Button {
             viewModel.copyItem(item)
         } label: {
@@ -203,7 +297,7 @@ struct ClipsListView: View {
                     systemImage: item.isPinned ? "pin.slash" : "pin"
                 )
             }
-            .tint(.orange)
+            .tint(ICVColors.pin)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
@@ -228,6 +322,12 @@ struct ClipsListView: View {
             }
 
             Button {
+                editingClip = item
+            } label: {
+                Label(L10n.editAction(lang), systemImage: "pencil")
+            }
+
+            Button {
                 viewModel.togglePin(item)
             } label: {
                 Label(
@@ -236,10 +336,31 @@ struct ClipsListView: View {
                 )
             }
 
-            Button {
-                editingClip = item
-            } label: {
-                Label(L10n.editAction(lang), systemImage: "pencil")
+            if !viewModel.availableCategories.isEmpty {
+                Menu {
+                    ForEach(viewModel.availableCategories, id: \.self) { category in
+                        Button {
+                            viewModel.moveClip(item, toCategory: category)
+                        } label: {
+                            if item.primaryCategory?.caseInsensitiveCompare(category) == .orderedSame {
+                                Label(category, systemImage: "checkmark")
+                            } else {
+                                Text(category)
+                            }
+                        }
+                    }
+
+                    if !item.tags.isEmpty {
+                        Divider()
+                        Button(role: .destructive) {
+                            viewModel.moveClip(item, toCategory: nil)
+                        } label: {
+                            Label(L10n.removeCategoryAction(lang), systemImage: "folder.badge.minus")
+                        }
+                    }
+                } label: {
+                    Label(L10n.moveToCategoryAction(lang), systemImage: "folder")
+                }
             }
 
             Divider()
