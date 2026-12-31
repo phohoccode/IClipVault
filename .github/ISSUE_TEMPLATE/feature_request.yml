@@ -1,0 +1,41 @@
+name: Feature Request
+description: Suggest an enhancement or new capability for IClipVault
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow or limitation does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working in the Main App, Keyboard Extension, or Shortcuts.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target Area
+      options:
+        - Main App
+        - Keyboard Extension
+        - App Intents / Shortcuts
+        - Storage / Backup
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or Constraints
+      description: Mention any iOS or free Apple ID sideloading constraints to keep in mind.
+    validations:
+      required: false
