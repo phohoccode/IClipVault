@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct ClipEditorSheet: View {
     @EnvironmentObject private var viewModel: AppViewModel
@@ -7,12 +6,17 @@ struct ClipEditorSheet: View {
 
     let existingItem: ClipItem?
 
+    @State private var titleText: String
     @State private var text: String
+    @State private var selectedTags: [String]
+    @State private var newTagInput: String = ""
     @State private var isPinned: Bool
 
     init(existingItem: ClipItem?) {
         self.existingItem = existingItem
+        _titleText = State(initialValue: existingItem?.title ?? "")
         _text = State(initialValue: existingItem?.content ?? "")
+        _selectedTags = State(initialValue: existingItem?.tags ?? [])
         _isPinned = State(initialValue: existingItem?.isPinned ?? false)
     }
 
@@ -22,12 +26,21 @@ struct ClipEditorSheet: View {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var allSelectableTags: [String] {
+        ClipItem.normalizeTags(viewModel.availableTags + selectedTags)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                Section(L10n.editorTitleLabel(lang)) {
+                    TextField(L10n.editorTitlePlaceholder(lang), text: $titleText)
+                        .textInputAutocapitalization(.sentences)
+                }
+
                 Section {
                     TextEditor(text: $text)
-                        .frame(minHeight: 160)
+                        .frame(minHeight: 140)
                         .font(.body)
 
                     HStack {
@@ -52,13 +65,56 @@ struct ClipEditorSheet: View {
                     HStack {
                         Text(L10n.editorContentLabel(lang))
                         Spacer()
-                        Button(L10n.editorPasteButton(lang)) {
-                            if let pasted = UIPasteboard.general.string {
+                        PasteButton(payloadType: String.self) { strings in
+                            if let pasted = strings.first, !pasted.isEmpty {
                                 text = pasted
                             }
                         }
-                        .font(.caption.weight(.semibold))
+                        .controlSize(.mini)
+                        .buttonBorderShape(.capsule)
                         .textCase(nil)
+                    }
+                }
+
+                Section(L10n.editorTagsSection(lang)) {
+                    if !allSelectableTags.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(allSelectableTags, id: \.self) { tag in
+                                    let active = isTagSelected(tag)
+                                    Button {
+                                        toggleTag(tag)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if active {
+                                                Image(systemName: "checkmark")
+                                                    .font(.caption2.weight(.bold))
+                                            }
+                                            Text("#\(tag)")
+                                                .font(.caption.weight(.semibold))
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .foregroundStyle(active ? .white : .primary)
+                                        .background(
+                                            active ? Color.accentColor : Color(uiColor: .secondarySystemFill),
+                                            in: Capsule()
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+
+                    HStack {
+                        TextField(L10n.editorNewTagPlaceholder(lang), text: $newTagInput)
+                            .onSubmit { addNewTag() }
+                        Button(L10n.editorAddTag(lang)) {
+                            addNewTag()
+                        }
+                        .disabled(newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
 
@@ -77,9 +133,20 @@ struct ClipEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.saveAction(lang)) {
                         if let existingItem {
-                            viewModel.updateClip(id: existingItem.id, content: text, isPinned: isPinned)
+                            viewModel.updateClip(
+                                id: existingItem.id,
+                                content: text,
+                                title: titleText,
+                                tags: selectedTags,
+                                isPinned: isPinned
+                            )
                         } else {
-                            viewModel.addManualClip(content: text, isPinned: isPinned)
+                            viewModel.addManualClip(
+                                content: text,
+                                title: titleText,
+                                tags: selectedTags,
+                                isPinned: isPinned
+                            )
                         }
                         dismiss()
                     }
@@ -87,5 +154,27 @@ struct ClipEditorSheet: View {
                 }
             }
         }
+    }
+
+    private func isTagSelected(_ tag: String) -> Bool {
+        selectedTags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
+    }
+
+    private func toggleTag(_ tag: String) {
+        if let idx = selectedTags.firstIndex(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+            selectedTags.remove(at: idx)
+        } else {
+            selectedTags.append(tag)
+        }
+    }
+
+    private func addNewTag() {
+        let trimmed = newTagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !isTagSelected(trimmed) {
+            selectedTags.append(trimmed)
+        }
+        viewModel.addCustomTag(trimmed)
+        newTagInput = ""
     }
 }

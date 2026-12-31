@@ -20,6 +20,10 @@ struct ClipsListView: View {
 
                 filterBar
 
+                if !viewModel.availableTags.isEmpty {
+                    tagFilterBar
+                }
+
                 contentView
             }
             .navigationTitle("IClipVault")
@@ -31,13 +35,11 @@ struct ClipsListView: View {
             )
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        viewModel.captureFromPasteboard(userInitiated: true)
-                    } label: {
-                        Label(L10n.saveClipboardButton(lang), systemImage: "doc.on.clipboard.fill")
-                            .labelStyle(.titleAndIcon)
-                            .font(.subheadline.weight(.semibold))
+                    PasteButton(payloadType: String.self) { strings in
+                        viewModel.handlePastedStrings(strings)
                     }
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -91,6 +93,49 @@ struct ClipsListView: View {
         .padding(.vertical, 8)
     }
 
+    private var tagFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                tagChip(title: L10n.allTagsFilter(lang), tagValue: nil)
+                ForEach(viewModel.availableTags, id: \.self) { tag in
+                    tagChip(title: "#\(tag)", tagValue: tag)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func tagChip(title: String, tagValue: String?) -> some View {
+        let isSelected: Bool = {
+            if let tagValue, let current = viewModel.selectedTag {
+                return tagValue.caseInsensitiveCompare(current) == .orderedSame
+            }
+            return tagValue == nil && viewModel.selectedTag == nil
+        }()
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                viewModel.selectedTag = tagValue
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? Color.accentColor : Color.clear,
+                    in: Capsule()
+                )
+                .icvGlassCapsule(
+                    interactive: true,
+                    fallback: isSelected ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
     @ViewBuilder
     private var contentView: some View {
         if viewModel.items.isEmpty {
@@ -99,10 +144,10 @@ struct ClipsListView: View {
             } description: {
                 Text(L10n.emptyVaultSubtitle(lang))
             } actions: {
-                Button(L10n.captureClipboard(lang)) {
-                    viewModel.captureFromPasteboard(userInitiated: true)
+                PasteButton(payloadType: String.self) { strings in
+                    viewModel.handlePastedStrings(strings)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
             }
         } else if viewModel.filteredItems.isEmpty {
             ContentUnavailableView(
@@ -137,7 +182,7 @@ struct ClipsListView: View {
             .listStyle(.insetGrouped)
             .refreshable {
                 viewModel.reload()
-                viewModel.captureFromPasteboard(userInitiated: true)
+                viewModel.captureFromPasteboard(userInitiated: false)
             }
         }
     }

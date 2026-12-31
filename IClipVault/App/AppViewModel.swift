@@ -17,6 +17,7 @@ final class AppViewModel: ObservableObject {
     @Published var diagnostics: AppGroupDiagnostics
     @Published var searchText: String = ""
     @Published var selectedFilter: ClipFilter = .all
+    @Published var selectedTag: String? = nil
     @Published var toastMessage: String?
 
     private let store: ClipVaultStore
@@ -34,6 +35,18 @@ final class AppViewModel: ObservableObject {
         settings.language
     }
 
+    var availableTags: [String] {
+        var merged = settings.customTags
+        for item in items {
+            for tag in item.tags {
+                if !merged.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+                    merged.append(tag)
+                }
+            }
+        }
+        return merged
+    }
+
     var filteredItems: [ClipItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
@@ -47,10 +60,23 @@ final class AppViewModel: ObservableObject {
                 guard item.kind == .link else { return false }
             }
 
+            if let selectedTag {
+                let matchesTag = item.tags.contains {
+                    $0.caseInsensitiveCompare(selectedTag) == .orderedSame
+                }
+                guard matchesTag else { return false }
+            }
+
             if query.isEmpty {
                 return true
             }
-            return item.content.lowercased().contains(query)
+            if item.content.lowercased().contains(query) {
+                return true
+            }
+            if let title = item.displayTitle, title.lowercased().contains(query) {
+                return true
+            }
+            return item.tags.contains { $0.lowercased().contains(query) }
         }
     }
 
@@ -70,12 +96,39 @@ final class AppViewModel: ObservableObject {
         settings = store.loadSettings()
         diagnostics = store.diagnostics
         items = store.applyRetentionPolicy()
+        if let selectedTag,
+           !availableTags.contains(where: { $0.caseInsensitiveCompare(selectedTag) == .orderedSame }) {
+            self.selectedTag = nil
+        }
     }
 
     func handleSceneActive() {
         reload()
         if settings.autoCaptureOnOpen {
             captureFromPasteboard(userInitiated: false)
+        }
+    }
+
+    /// Saves text delivered directly from SwiftUI `PasteButton` (zero iOS paste permission prompt).
+    func handlePastedStrings(_ strings: [String]) {
+        guard let text = strings.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            showToast(L10n.toastClipboardEmpty(language))
+            return
+        }
+
+        lastSeenChangeCount = UIPasteboard.general.changeCount
+        let result = store.saveText(text, source: .app)
+        items = store.loadItems()
+
+        switch result {
+        case .added:
+            triggerHaptic(.light)
+            showToast(L10n.toastSavedNew(language))
+        case .movedToTop:
+            triggerHaptic(.light)
+            showToast(L10n.toastMovedToTop(language))
+        case .ignoredEmpty:
+            showToast(L10n.toastClipboardEmpty(language))
         }
     }
 
@@ -87,7 +140,6 @@ final class AppViewModel: ObservableObject {
             return
         }
 
-        // Checking hasStrings avoids triggering iOS paste banner when clipboard has no text.
         guard pasteboard.hasStrings else {
             lastSeenChangeCount = currentCount
             if userInitiated {
@@ -134,24 +186,58 @@ final class AppViewModel: ObservableObject {
         showToast(L10n.toastCopied(language))
     }
 
-    func addManualClip(content: String, isPinned: Bool) {
-        if store.addManualClip(content: content, isPinned: isPinned) != nil {
+    func addManualClip(content: String, title: String?, tags: [String], isPinned: Bool) {
+        if store.addManualClip(content: content, title: title, tags: tags, isPinned: isPinned) != nil {
+            ensureTagsRegistered(tags)
             items = store.loadItems()
             triggerHaptic(.light)
             showToast(L10n.toastSavedNew(language))
         }
     }
 
-    func updateClip(id: UUID, content: String, isPinned: Bool) {
-        if store.updateClip(id: id, content: content, isPinned: isPinned) != nil {
+    func updateClip(id: UUID, content: String, title: String?, tags: [String], isPinned: Bool) {
+        if store.updateClip(id: id, content: content, title: title, tags: tags, isPinned: isPinned) != nil {
+            ensureTagsRegistered(tags)
             items = store.loadItems()
         }
     }
 
+    func addCustomTag(_ rawTag: String) {
+        let trimmed = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        updateSettings { s in
+            if !s.customTags.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                s.customTags.append(trimmed)
+            }
+        }
+    }
+
+    func removeCustomTag(_ tag: String) {
+        updateSettings { s in
+            s.customTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
+        }
+        if let selectedTag, selectedTag.caseInsensitiveCompare(tag) == .orderedSame {
+            self.selectedTag = nil
+        }
+    }
+
+    private func ensureTagsRegistered(_ tags: [String]) {
+        let normalized = ClipItem.normalizeTags(tags)
+        let missing = normalized.filter { tag in
+            !settings.customTags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
+        }
+        if !missing.isEmpty {
+            updateSettings { s in
+                s.customTags = ClipItem.normalizeTags(s.customTags + missing)
+            }
+        }
+    }
+
     func togglePin(_ item: ClipItem) {
-        if store.togglePin(id: item.id) != nil {
+        if let updated = store.togglePin(id: item.id) {
             items = store.loadItems()
             triggerHaptic(.light)
+            showToast(L10n.toastPinned(updated.isPinned, language))
         }
     }
 

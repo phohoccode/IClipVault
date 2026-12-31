@@ -19,6 +19,10 @@ struct KeyboardRootView: View {
         VStack(spacing: 6) {
             topBar
 
+            if !viewModel.availableTags.isEmpty {
+                tagBar
+            }
+
             if !viewModel.hasFullAccess {
                 fullAccessNotice
             } else if !viewModel.diagnostics.isSharedBetweenTargets {
@@ -31,7 +35,7 @@ struct KeyboardRootView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Color.clear)
         .onDisappear {
             stopDeleteRepeat()
         }
@@ -41,24 +45,21 @@ struct KeyboardRootView: View {
 
     private var topBar: some View {
         HStack(spacing: 6) {
-            Button {
-                viewModel.saveCurrentClipboard()
-            } label: {
-                Text(L10n.saveClipboardButton(lang))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.accentColor, in: Capsule())
+            PasteButton(payloadType: String.self) { strings in
+                viewModel.handlePastedStrings(strings)
             }
-            .buttonStyle(.plain)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
 
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 tabPill(title: L10n.filterRecent(lang), tab: .recent)
                 tabPill(title: L10n.filterPinned(lang), tab: .pinned)
             }
             .padding(2)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+            .icvGlassCapsule(
+                interactive: false,
+                fallback: Color(uiColor: .secondarySystemGroupedBackground)
+            )
 
             Spacer(minLength: 4)
 
@@ -80,7 +81,10 @@ struct KeyboardRootView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                    .icvGlassCapsule(
+                        interactive: true,
+                        fallback: Color(uiColor: .secondarySystemGroupedBackground)
+                    )
             }
             .buttonStyle(.plain)
         }
@@ -97,8 +101,48 @@ struct KeyboardRootView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    isSelected ? Color(uiColor: .systemBackground) : Color.clear,
+                    isSelected ? Color(uiColor: .systemBackground).opacity(0.9) : Color.clear,
                     in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Tag Filter Bar
+
+    private var tagBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                tagChip(title: L10n.allTagsFilter(lang), value: nil)
+                ForEach(viewModel.availableTags, id: \.self) { tag in
+                    tagChip(title: "#\(tag)", value: tag)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .frame(height: 26)
+    }
+
+    private func tagChip(title: String, value: String?) -> some View {
+        let isSelected: Bool = {
+            if let value, let current = viewModel.selectedTag {
+                return value.caseInsensitiveCompare(current) == .orderedSame
+            }
+            return value == nil && viewModel.selectedTag == nil
+        }()
+
+        return Button {
+            viewModel.selectedTag = value
+        } label: {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(isSelected ? Color.accentColor : Color.clear, in: Capsule())
+                .icvGlassCapsule(
+                    interactive: true,
+                    fallback: isSelected ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground)
                 )
         }
         .buttonStyle(.plain)
@@ -124,7 +168,7 @@ struct KeyboardRootView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var appGroupNotice: some View {
@@ -175,53 +219,105 @@ struct KeyboardRootView: View {
     }
 
     private func clipCard(_ item: ClipItem) -> some View {
-        Button {
-            onInsertText(item.content)
-            viewModel.notifyInserted()
-        } label: {
-            HStack(alignment: .center, spacing: 8) {
-                if item.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                } else if item.kind == .link {
-                    Image(systemName: "link")
-                        .font(.caption2)
-                        .foregroundStyle(.blue)
-                } else if item.kind == .phone {
-                    Image(systemName: "phone")
-                        .font(.caption2)
-                        .foregroundStyle(.green)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.singleLinePreview)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    if let sensitive = item.sensitiveKind {
-                        HStack(spacing: 3) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 9))
-                            Text(L10n.sensitiveBadge(sensitive, lang))
-                                .font(.caption2.weight(.medium))
-                        }
-                        .foregroundStyle(.orange)
+        HStack(alignment: .center, spacing: 6) {
+            // Main tap target: 1-tap insert text
+            Button {
+                onInsertText(item.content)
+                viewModel.notifyInserted()
+            } label: {
+                HStack(alignment: .center, spacing: 7) {
+                    if item.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    } else if item.kind == .link {
+                        Image(systemName: "link")
+                            .font(.caption2)
+                            .foregroundStyle(.blue)
+                    } else if item.kind == .phone {
+                        Image(systemName: "phone")
+                            .font(.caption2)
+                            .foregroundStyle(.green)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text(L10n.charactersCount(item.characterCount, lang))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let title = item.displayTitle {
+                            Text(title)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(item.singleLinePreview)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else {
+                            Text(item.singleLinePreview)
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+
+                        if item.sensitiveKind != nil || !item.tags.isEmpty {
+                            HStack(spacing: 4) {
+                                if let sensitive = item.sensitiveKind {
+                                    HStack(spacing: 2) {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .font(.system(size: 8))
+                                        Text(L10n.sensitiveBadge(sensitive, lang))
+                                            .font(.system(size: 10, weight: .semibold))
+                                    }
+                                    .foregroundStyle(.orange)
+                                }
+
+                                ForEach(item.tags.prefix(2), id: \.self) { tag in
+                                    Text("#\(tag)")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(Color.accentColor)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+            .buttonStyle(.plain)
+
+            // Quick actions: 1-tap Pin & Delete
+            HStack(spacing: 4) {
+                Button {
+                    viewModel.togglePin(item)
+                } label: {
+                    Image(systemName: item.isPinned ? "pin.fill" : "pin")
+                        .font(.caption)
+                        .foregroundStyle(item.isPinned ? .orange : .secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            (item.isPinned ? Color.orange.opacity(0.14) : Color(uiColor: .tertiarySystemFill)),
+                            in: Circle()
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.isPinned ? L10n.unpinAction(lang) : L10n.pinAction(lang))
+
+                Button {
+                    viewModel.deleteClip(item)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.caption)
+                        .foregroundStyle(.red.opacity(0.85))
+                        .frame(width: 28, height: 28)
+                        .background(Color.red.opacity(0.10), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.deleteAction(lang))
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92), in: RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - Bottom Controls
@@ -231,7 +327,11 @@ struct KeyboardRootView: View {
             if viewModel.needsInputModeSwitchKey {
                 GlobeKeyRepresentable(onConfigure: onConfigureGlobeButton, onFallbackTap: onAdvanceInputMode)
                     .frame(width: 44, height: 38)
-                    .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                    .icvGlassRoundedRect(
+                        cornerRadius: 10,
+                        interactive: true,
+                        fallback: Color(uiColor: .tertiarySystemBackground)
+                    )
             }
 
             Button {
@@ -241,7 +341,11 @@ struct KeyboardRootView: View {
                     .font(.subheadline)
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, minHeight: 38)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                    .icvGlassRoundedRect(
+                        cornerRadius: 10,
+                        interactive: true,
+                        fallback: Color(uiColor: .secondarySystemGroupedBackground)
+                    )
             }
             .buttonStyle(.plain)
 
@@ -250,7 +354,11 @@ struct KeyboardRootView: View {
                 .font(.body.weight(.medium))
                 .foregroundStyle(.primary)
                 .frame(width: 52, height: 38)
-                .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                .icvGlassRoundedRect(
+                    cornerRadius: 10,
+                    interactive: true,
+                    fallback: Color(uiColor: .tertiarySystemBackground)
+                )
                 .contentShape(Rectangle())
                 .onTapGesture {
                     onDeleteBackward()
@@ -275,7 +383,7 @@ struct KeyboardRootView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .frame(height: 38)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
         }

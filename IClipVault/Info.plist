@@ -24,6 +24,8 @@
 	<string>group.com.phohoccode.iclipvault</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>IClipVault sử dụng Face ID để bảo vệ kho lịch sử clipboard của bạn.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

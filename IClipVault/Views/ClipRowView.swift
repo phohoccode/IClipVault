@@ -6,8 +6,22 @@ struct ClipRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let title = item.displayTitle {
+                HStack(spacing: 5) {
+                    if item.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+            }
+
             HStack(alignment: .top, spacing: 6) {
-                if item.isPinned {
+                if item.isPinned && item.displayTitle == nil {
                     Image(systemName: "pin.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
@@ -15,18 +29,34 @@ struct ClipRowView: View {
                 }
 
                 Text(item.content)
-                    .font(.body)
-                    .foregroundStyle(.primary)
+                    .font(item.displayTitle == nil ? .body : .subheadline)
+                    .foregroundStyle(item.displayTitle == nil ? .primary : .secondary)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 kindBadge
 
                 if let sensitive = item.sensitiveKind {
                     sensitiveBadge(sensitive)
+                }
+
+                ForEach(item.tags.prefix(2), id: \.self) { tag in
+                    Text("#\(tag)")
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .foregroundStyle(Color.accentColor)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        .lineLimit(1)
+                }
+
+                if item.tags.count > 2 {
+                    Text("+\(item.tags.count - 2)")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 4)

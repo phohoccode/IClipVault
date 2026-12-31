@@ -172,6 +172,26 @@ enum L10n {
     }
 
     // MARK: - Editor
+    static func editorTitleLabel(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tên gợi nhớ (tùy chọn)" : "Label / Title (optional)"
+    }
+
+    static func editorTitlePlaceholder(_ lang: AppLanguage) -> String {
+        lang == .vi ? "VD: STK VCB, Địa chỉ nhà, Email..." : "e.g. Bank Account, Home Address..."
+    }
+
+    static func editorTagsSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Nhóm / Tag" : "Groups / Tags"
+    }
+
+    static func editorNewTagPlaceholder(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tạo tag mới..." : "Create new tag..."
+    }
+
+    static func editorAddTag(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Thêm" : "Add"
+    }
+
     static func editorContentLabel(_ lang: AppLanguage) -> String {
         lang == .vi ? "Nội dung" : "Content"
     }
@@ -195,6 +215,66 @@ enum L10n {
 
     static func settingsAutoCapture(_ lang: AppLanguage) -> String {
         lang == .vi ? "Tự lưu clipboard khi mở app" : "Auto-capture clipboard on open"
+    }
+
+    static func settingsSecuritySection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Bảo mật" : "Security"
+    }
+
+    static func settingsFaceIDToggle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Khóa app chính bằng Face ID" : "Lock main app with Face ID"
+    }
+
+    static func settingsFaceIDFooter(_ lang: AppLanguage) -> String {
+        lang == .vi
+            ? "Yêu cầu Face ID hoặc mật mã máy khi mở app IClipVault. Bàn phím IClipVault vẫn dán nhanh bình thường."
+            : "Require Face ID or device passcode when opening IClipVault. The keyboard remains available for quick pasting."
+    }
+
+    static func lockScreenTitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "IClipVault đang khóa" : "IClipVault is Locked"
+    }
+
+    static func lockScreenSubtitle(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Xác thực bằng Face ID hoặc mật mã để xem kho clipboard." : "Authenticate with Face ID or passcode to access your clips."
+    }
+
+    static func lockScreenUnlockButton(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Mở khóa bằng Face ID" : "Unlock with Face ID"
+    }
+
+    static func faceIDReason(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Mở khóa kho clipboard IClipVault" : "Unlock your IClipVault clipboard"
+    }
+
+    static func settingsTagsSection(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Quản lý Nhóm / Tag" : "Manage Groups / Tags"
+    }
+
+    static func settingsOTPAutoDelete(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tự xóa mã OTP chưa ghim sau" : "Auto-delete unpinned OTP after"
+    }
+
+    static func otpRetentionOption(_ minutes: Int?, _ lang: AppLanguage) -> String {
+        guard let minutes else {
+            return lang == .vi ? "Tắt" : "Off"
+        }
+        return lang == .vi ? "\(minutes) phút" : "\(minutes) min"
+    }
+
+    static func allTagsFilter(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Tất cả tag" : "All tags"
+    }
+
+    static func toastPinned(_ isPinned: Bool, _ lang: AppLanguage) -> String {
+        if isPinned {
+            return lang == .vi ? "Đã ghim mục" : "Pinned clip"
+        }
+        return lang == .vi ? "Đã bỏ ghim" : "Unpinned clip"
+    }
+
+    static func toastDeleted(_ lang: AppLanguage) -> String {
+        lang == .vi ? "Đã xóa mục" : "Deleted clip"
     }
 
     static func settingsStorageSection(_ lang: AppLanguage) -> String {

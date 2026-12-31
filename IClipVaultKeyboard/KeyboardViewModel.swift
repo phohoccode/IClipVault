@@ -15,6 +15,7 @@ final class KeyboardViewModel: ObservableObject {
     @Published var settings: VaultSettings
     @Published var diagnostics: AppGroupDiagnostics
     @Published var selectedTab: KeyboardTab = .recent
+    @Published var selectedTag: String? = nil
     @Published var hasFullAccess: Bool = false
     @Published var needsInputModeSwitchKey: Bool = true
     @Published var statusBanner: String?
@@ -32,12 +33,30 @@ final class KeyboardViewModel: ObservableObject {
         settings.language
     }
 
+    var availableTags: [String] {
+        var merged = settings.customTags
+        for item in items {
+            for tag in item.tags {
+                if !merged.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+                    merged.append(tag)
+                }
+            }
+        }
+        return merged
+    }
+
     var visibleItems: [ClipItem] {
-        switch selectedTab {
-        case .recent:
-            return items
-        case .pinned:
-            return items.filter(\.isPinned)
+        items.filter { item in
+            if selectedTab == .pinned && !item.isPinned {
+                return false
+            }
+            if let selectedTag {
+                let matches = item.tags.contains {
+                    $0.caseInsensitiveCompare(selectedTag) == .orderedSame
+                }
+                if !matches { return false }
+            }
+            return true
         }
     }
 
@@ -46,17 +65,16 @@ final class KeyboardViewModel: ObservableObject {
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
         self.diagnostics = store.refreshContainerResolution()
         self.settings = store.loadSettings()
-        self.items = store.loadItems()
+        self.items = store.applyRetentionPolicy()
+        if let selectedTag,
+           !availableTags.contains(where: { $0.caseInsensitiveCompare(selectedTag) == .orderedSame }) {
+            self.selectedTag = nil
+        }
     }
 
-    func saveCurrentClipboard() {
-        guard hasFullAccess else {
-            showStatus(L10n.keyboardNoFullAccessTitle(language))
-            return
-        }
-
-        guard let rawText = UIPasteboard.general.string,
-              !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    /// Saves text delivered directly by Apple's native `PasteButton` (zero permission popup).
+    func handlePastedStrings(_ strings: [String]) {
+        guard let rawText = strings.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             showStatus(L10n.toastClipboardEmpty(language))
             return
         }
@@ -74,6 +92,21 @@ final class KeyboardViewModel: ObservableObject {
         case .ignoredEmpty:
             showStatus(L10n.toastClipboardEmpty(language))
         }
+    }
+
+    func togglePin(_ item: ClipItem) {
+        if let updated = store.togglePin(id: item.id) {
+            self.items = store.loadItems()
+            triggerHaptic()
+            showStatus(L10n.toastPinned(updated.isPinned, language))
+        }
+    }
+
+    func deleteClip(_ item: ClipItem) {
+        store.deleteClip(id: item.id)
+        self.items = store.loadItems()
+        triggerHaptic()
+        showStatus(L10n.toastDeleted(language))
     }
 
     func notifyInserted() {

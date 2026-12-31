@@ -132,7 +132,12 @@ final class ClipVaultStore: @unchecked Sendable {
     }
 
     @discardableResult
-    func addManualClip(content: String, isPinned: Bool) -> ClipItem? {
+    func addManualClip(
+        content: String,
+        title: String? = nil,
+        tags: [String] = [],
+        isPinned: Bool
+    ) -> ClipItem? {
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
@@ -143,11 +148,19 @@ final class ClipVaultStore: @unchecked Sendable {
         let settings = readSettingsUnlocked()
         var items = readItemsUnlocked()
         let now = Date()
+        let cleanTitle = ClipItem.normalizeTitle(title)
+        let cleanTags = ClipItem.normalizeTags(tags)
 
         if let existingIndex = items.firstIndex(where: { $0.content == content }) {
             var existing = items.remove(at: existingIndex)
             existing.updatedAt = now
             existing.isPinned = isPinned || existing.isPinned
+            if let cleanTitle {
+                existing.title = cleanTitle
+            }
+            if !cleanTags.isEmpty {
+                existing.tags = ClipItem.normalizeTags(existing.tags + cleanTags)
+            }
             let classified = ClipClassifier.classify(content)
             existing.kind = classified.kind
             existing.sensitiveKind = classified.sensitive
@@ -158,7 +171,9 @@ final class ClipVaultStore: @unchecked Sendable {
         }
 
         let item = ClipItem(
+            title: cleanTitle,
             content: content,
+            tags: cleanTags,
             createdAt: now,
             updatedAt: now,
             isPinned: isPinned,
@@ -171,7 +186,13 @@ final class ClipVaultStore: @unchecked Sendable {
     }
 
     @discardableResult
-    func updateClip(id: UUID, content: String, isPinned: Bool) -> ClipItem? {
+    func updateClip(
+        id: UUID,
+        content: String,
+        title: String? = nil,
+        tags: [String] = [],
+        isPinned: Bool
+    ) -> ClipItem? {
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
@@ -186,7 +207,9 @@ final class ClipVaultStore: @unchecked Sendable {
         }
 
         var updated = items[index]
+        updated.title = ClipItem.normalizeTitle(title)
         updated.content = content
+        updated.tags = ClipItem.normalizeTags(tags)
         updated.isPinned = isPinned
         updated.updatedAt = Date()
         let classified = ClipClassifier.classify(content)
@@ -260,7 +283,7 @@ final class ClipVaultStore: @unchecked Sendable {
         lock.unlock()
 
         let payload = VaultBackupPayload(
-            version: 1,
+            version: 2,
             exportedAt: Date(),
             items: items,
             settings: settings
@@ -308,7 +331,14 @@ final class ClipVaultStore: @unchecked Sendable {
 
             if let idx = existing.firstIndex(where: { $0.content == rawItem.content }) {
                 var merged = existing[idx]
-                let changed = (rawItem.isPinned && !merged.isPinned) || rawItem.updatedAt > merged.updatedAt
+                let mergedTags = ClipItem.normalizeTags(merged.tags + rawItem.tags)
+                let mergedTitle = merged.displayTitle ?? rawItem.displayTitle
+                let changed = (rawItem.isPinned && !merged.isPinned)
+                    || rawItem.updatedAt > merged.updatedAt
+                    || mergedTags != merged.tags
+                    || mergedTitle != merged.displayTitle
+                merged.title = mergedTitle
+                merged.tags = mergedTags
                 merged.isPinned = merged.isPinned || rawItem.isPinned
                 merged.updatedAt = max(merged.updatedAt, rawItem.updatedAt)
                 merged.createdAt = min(merged.createdAt, rawItem.createdAt)
@@ -322,7 +352,9 @@ final class ClipVaultStore: @unchecked Sendable {
                 let classified = ClipClassifier.classify(rawItem.content)
                 let normalized = ClipItem(
                     id: rawItem.id,
+                    title: rawItem.title,
                     content: rawItem.content,
+                    tags: rawItem.tags,
                     createdAt: rawItem.createdAt,
                     updatedAt: rawItem.updatedAt,
                     isPinned: rawItem.isPinned,
@@ -364,6 +396,17 @@ final class ClipVaultStore: @unchecked Sendable {
         var unpinned = items
             .filter { !$0.isPinned }
             .sorted { $0.updatedAt > $1.updatedAt }
+
+        // Auto-expire unpinned OTP items faster to keep vault clean and private.
+        if let otpMinutes = settings.otpAutoDeleteMinutes, otpMinutes > 0 {
+            let otpCutoff = now.addingTimeInterval(-TimeInterval(otpMinutes) * 60)
+            unpinned = unpinned.filter { item in
+                if item.sensitiveKind == .otp {
+                    return item.updatedAt >= otpCutoff
+                }
+                return true
+            }
+        }
 
         if let maxDays = settings.autoDeleteDays, maxDays > 0 {
             let cutoff = now.addingTimeInterval(-TimeInterval(maxDays) * 86_400)

@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var exportDocument = ClipBackupDocument()
     @State private var isImporting = false
     @State private var showClearConfirm = false
+    @State private var newTagInput = ""
 
     private var lang: AppLanguage { viewModel.language }
 
@@ -41,6 +42,22 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle(
+                        L10n.settingsFaceIDToggle(lang),
+                        isOn: Binding(
+                            get: { viewModel.settings.requireFaceID },
+                            set: { newValue in
+                                viewModel.updateSettings { $0.requireFaceID = newValue }
+                            }
+                        )
+                    )
+                } header: {
+                    Text(L10n.settingsSecuritySection(lang))
+                } footer: {
+                    Text(L10n.settingsFaceIDFooter(lang))
+                }
+
+                Section {
                     Picker(
                         L10n.settingsMaxUnpinned(lang),
                         selection: Binding(
@@ -68,10 +85,49 @@ struct SettingsView: View {
                             Text(L10n.retentionOption(days, lang)).tag(days ?? -1)
                         }
                     }
+
+                    Picker(
+                        L10n.settingsOTPAutoDelete(lang),
+                        selection: Binding(
+                            get: { viewModel.settings.otpAutoDeleteMinutes ?? -1 },
+                            set: { newValue in
+                                viewModel.updateSettings { $0.otpAutoDeleteMinutes = newValue > 0 ? newValue : nil }
+                            }
+                        )
+                    ) {
+                        ForEach(VaultSettings.allowedOTPRetentionMinutes, id: \.self) { mins in
+                            Text(L10n.otpRetentionOption(mins, lang)).tag(mins ?? -1)
+                        }
+                    }
                 } header: {
                     Text(L10n.settingsStorageSection(lang))
                 } footer: {
                     Text(L10n.settingsPinnedNote(lang))
+                }
+
+                Section(L10n.settingsTagsSection(lang)) {
+                    ForEach(viewModel.settings.customTags, id: \.self) { tag in
+                        HStack {
+                            Text("#\(tag)")
+                            Spacer()
+                            Button(role: .destructive) {
+                                viewModel.removeCustomTag(tag)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack {
+                        TextField(L10n.editorNewTagPlaceholder(lang), text: $newTagInput)
+                            .onSubmit { addTag() }
+                        Button(L10n.editorAddTag(lang)) {
+                            addTag()
+                        }
+                        .disabled(newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                 }
 
                 Section {
@@ -166,6 +222,13 @@ struct SettingsView: View {
                 Text(L10n.settingsClearUnpinnedConfirmMessage(lang))
             }
         }
+    }
+
+    private func addTag() {
+        let trimmed = newTagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        viewModel.addCustomTag(trimmed)
+        newTagInput = ""
     }
 
     private func defaultBackupFilename() -> String {

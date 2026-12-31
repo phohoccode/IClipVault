@@ -30,12 +30,15 @@ struct MainTabView: View {
             if let toast = viewModel.toastMessage {
                 Text(toast)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 10)
-                    .background(Color.black.opacity(0.82), in: Capsule())
-                    .shadow(radius: 4)
-                    .padding(.bottom, 64)
+                    .icvGlassCapsule(
+                        interactive: false,
+                        fallback: Color(uiColor: .secondarySystemBackground).opacity(0.95)
+                    )
+                    .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+                    .padding(.bottom, 74)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .allowsHitTesting(false)
             }

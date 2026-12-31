@@ -80,6 +80,6 @@ final class KeyboardViewController: UIInputViewController {
 
     private func preferredKeyboardHeight() -> CGFloat {
         let isLandscape = traitCollection.verticalSizeClass == .compact
-        return isLandscape ? 216 : 290
+        return isLandscape ? 228 : 308
     }
 }
