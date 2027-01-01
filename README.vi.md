@@ -24,6 +24,7 @@
 
   <p>
     <a href="https://github.com/phohoccode/IClipVault/releases/latest">Tải file IPA</a> ·
+    <a href="#ảnh-giao-diện">Ảnh giao diện</a> ·
     <a href="#tính-năng-chính">Tính năng</a> ·
     <a href="#cài-đặt">Cài đặt</a> ·
     <a href="#tổng-quan-kiến-trúc">Kiến trúc</a> ·
@@ -39,6 +40,14 @@
 Mặc định iOS chỉ giữ **1 mục gần nhất** trong bảng nhớ tạm (clipboard). **IClipVault** bổ sung kho lịch sử clipboard đa mục hoạt động 100% cục bộ trên máy, viết hoàn toàn bằng các framework hệ thống của Apple (`SwiftUI`, `UIKit`, `AppIntents`, `Security`, `LocalAuthentication`) và không dùng thư viện runtime bên thứ ba.
 
 Dự án hướng đến người dùng iOS cá nhân (kể cả người dùng Windows không có máy Mac) muốn dán nhanh nhiều mục ở bất kỳ ứng dụng nào mà vẫn giữ dữ liệu hoàn toàn trên thiết bị.
+
+## Ảnh giao diện
+
+Chụp trực tiếp trên iPhone thật chạy **IClipVault v2.1.5 (Build 9)**:
+
+| Kho lưu | Bàn phím nhanh | Danh mục | Cài đặt | Bảo mật & Phím tắt |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-vault.png" alt="Màn hình Kho lưu IClipVault hiển thị mục đã ghim, thanh tìm kiếm và bộ lọc" width="180" /> | <img src="docs/screenshots/02-keyboard.png" alt="Bàn phím IClipVault với thanh công cụ gọn, danh sách chèn 1 chạm và hàng phím chuẩn iOS" width="180" /> | <img src="docs/screenshots/03-categories.png" alt="Tab Danh mục với biểu tượng màu và số lượng mục" width="180" /> | <img src="docs/screenshots/04-settings.png" alt="Màn hình Cài đặt hiển thị Shared Keychain, Quyền truy cập đầy đủ và tự lưu clipboard" width="180" /> | <img src="docs/screenshots/05-security-shortcuts.png" alt="Màn hình Bảo mật Face ID, Phím tắt và thông tin quyền riêng tư 100% cục bộ" width="180" /> |
 
 ## Tính năng chính
 

@@ -24,6 +24,7 @@
 
   <p>
     <a href="https://github.com/phohoccode/IClipVault/releases/latest">Download IPA</a> ·
+    <a href="#screenshots">Screenshots</a> ·
     <a href="#key-features">Features</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#architecture-overview">Architecture</a> ·
@@ -39,6 +40,14 @@
 iOS stores only the single most recently copied item in the system pasteboard. **IClipVault** extends iOS with a local-only clipboard history manager built entirely with Apple system frameworks (`SwiftUI`, `UIKit`, `AppIntents`, `Security`, and `LocalAuthentication`) and zero third-party runtime dependencies.
 
 It is designed for personal iOS users and sideloaders—including users on Windows without a Mac—who want fast, one-tap pasting from any app while keeping all clipboard contents strictly on-device.
+
+## Screenshots
+
+Captured on a physical iPhone running **IClipVault v2.1.5 (Build 9)**:
+
+| Vault | Keyboard Extension | Categories | Settings | Security & Shortcuts |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-vault.png" alt="IClipVault Vault screen showing pinned clips, search bar, and filter controls" width="180" /> | <img src="docs/screenshots/02-keyboard.png" alt="IClipVault Keyboard Extension showing compact toolbar, one-tap clip list, and native key row" width="180" /> | <img src="docs/screenshots/03-categories.png" alt="IClipVault Categories tab with custom colored icons and clip counts" width="180" /> | <img src="docs/screenshots/04-settings.png" alt="IClipVault Settings showing Shared Keychain diagnostics, Full Access status, and auto-capture toggles" width="180" /> | <img src="docs/screenshots/05-security-shortcuts.png" alt="IClipVault Settings showing Face ID lock, Shortcuts integration, and local privacy summary" width="180" /> |
 
 ## Key Features
 
