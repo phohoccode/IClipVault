@@ -15,7 +15,9 @@
     </a>
     <img src="https://img.shields.io/badge/platform-iOS%2017.0%2B-007AFF" alt="Platform: iOS 17.0+" />
     <img src="https://img.shields.io/badge/Swift-5%20%2F%20SwiftUI-F05138" alt="Swift 5 / SwiftUI" />
-    <img src="https://img.shields.io/badge/license-Unspecified-lightgrey" alt="License: Unspecified" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/license-MIT-34C759" alt="License: MIT" />
+    </a>
   </p>
 
   <p>
@@ -31,6 +33,9 @@
     <a href="docs/INSTALLATION.md">Setup Guide</a> ·
     <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a>
   </p>
+
+  <br />
+  <img src="docs/screenshots-16x9/01-cover-16x9.png" alt="IClipVault 16:9 showcase banner displaying the Vault and Keyboard Extension on iPhone" width="100%" />
 </div>
 
 ---
@@ -212,4 +217,4 @@ IClipVault/
 
 ## License
 
-**No license file (`LICENSE`) is currently included in this repository.** Until the repository owner adds an explicit license, all rights remain reserved by the copyright holder and this repository should not be treated as open-source licensed for redistribution or commercial use.
+Licensed under the [MIT License](LICENSE).

@@ -15,7 +15,9 @@
     </a>
     <img src="https://img.shields.io/badge/platform-iOS%2017.0%2B-007AFF" alt="Nền tảng: iOS 17.0+" />
     <img src="https://img.shields.io/badge/Swift-5%20%2F%20SwiftUI-F05138" alt="Swift 5 / SwiftUI" />
-    <img src="https://img.shields.io/badge/license-Unspecified-lightgrey" alt="Giấy phép: Chưa xác định" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/license-MIT-34C759" alt="Giấy phép: MIT" />
+    </a>
   </p>
 
   <p>
@@ -31,6 +33,9 @@
     <a href="docs/INSTALLATION.md">Hướng dẫn cài đặt</a> ·
     <a href="docs/TROUBLESHOOTING.md">Khắc phục sự cố</a>
   </p>
+
+  <br />
+  <img src="docs/screenshots-16x9/01-cover-16x9.png" alt="Ảnh bìa 16:9 IClipVault hiển thị màn hình Kho lưu và Bàn phím nhanh trên iPhone" width="100%" />
 </div>
 
 ---
@@ -180,4 +185,4 @@ Xem chi tiết kiến trúc tại [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ## Giấy phép
 
-**Repository hiện chưa có tệp giấy phép (`LICENSE`).** Cho đến khi chủ sở hữu dự án bổ sung giấy phép chính thức, mọi quyền vẫn thuộc về chủ sở hữu mã nguồn và dự án chưa được cấp phép mã nguồn mở để phân phối lại hoặc sử dụng thương mại.
+Phát hành theo giấy phép [MIT License](LICENSE).

@@ -5,9 +5,11 @@ on:
     branches: [ main ]
     paths-ignore:
       - "**.md"
+      - "LICENSE"
       - "docs/**"
       - ".github/ISSUE_TEMPLATE/**"
       - ".github/PULL_REQUEST_TEMPLATE.md"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 concurrency:
